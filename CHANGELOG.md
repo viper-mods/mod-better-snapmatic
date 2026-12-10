@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.2.6
+
+- **Fix: no more crash when the menu opens.** The previous release was built on a VIper menu change (text that shrinks to fit) that made the game crash with a "device removed" error whenever this mod's menu opened. The menu is back to the VIper 0.2.24 one; your keys and settings are kept (VIper 8711262f).
+
 ## v0.2.5
 
 - Snap Photo's default key is now **X** (0.2.4 put it on Num /, which the Local Music Player mod
