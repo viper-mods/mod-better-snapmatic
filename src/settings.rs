@@ -29,7 +29,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use viper_rt::config::{self, Config};
-use viper_rt::keys::parse_bindings;
+use viper_rt::keys::{parse_bindings, Chord};
 
 /// This mod's config file, relative to the game folder.
 pub const TOML_REL: &str = "mods\\viper_better_snapmatic.toml";
@@ -367,6 +367,21 @@ pub fn migrate_and_seed(ours: &str, legacy_shot: Option<&str>, legacy_frame: Opt
 
     let after = cfg.to_toml();
     (after != before || ours.trim().is_empty()).then_some(after)
+}
+
+/// The binding an action has from now on, when it differs from the one this start's bindings were
+/// read from (`None` otherwise).
+///
+/// The launcher embeds the config into the game when it starts it, before this mod runs, so the
+/// keys of this start come from the file as it was then. A key that [`migrate_and_seed`] has just
+/// moved off an old default would stay on that default until the next start; with the binding
+/// returned here the action is registered on its new key at once.
+pub fn moved_binding(embedded: Option<&str>, now: Option<&str>) -> Option<Vec<Chord>> {
+    let (was, now) = (embedded?.trim(), now?.trim());
+    if was.eq_ignore_ascii_case(now) {
+        return None;
+    }
+    parse_bindings(now).ok()
 }
 
 /// The bindings to show in the menu, by action (`"none"` when unbound).

@@ -469,7 +469,10 @@
   });
 
   $("resetBtn").addEventListener("click", () => {
-    applyConfig({ keys: other.keys ? { menu: other.keys.menu } : {}, mod: {} });
+    // keys_version records that the one-time key move already ran; keep it, so keys chosen
+    // after a reset are never moved.
+    const kv = other.mod && other.mod.keys_version;
+    applyConfig({ keys: other.keys ? { menu: other.keys.menu } : {}, mod: kv ? { keys_version: kv } : {} });
     setStatus("Defaults restored: press Save to confirm");
   });
 

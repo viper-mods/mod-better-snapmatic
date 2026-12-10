@@ -14,7 +14,7 @@ use crate::feed::{
 use crate::gallery::render_gallery_html;
 use crate::platform::{expand_env_vars, parent_dir, strip_viper_rt_dir, SystemTime};
 use crate::screenshot::file_name;
-use crate::settings::{key_label, migrate_and_seed, FrameMode, ImageFormat, Settings, DEFAULT_OUTPUT_DIR, KEY_CLEAN_FRAME, KEY_SCREENSHOT};
+use crate::settings::{key_label, migrate_and_seed, moved_binding, FrameMode, ImageFormat, Settings, DEFAULT_OUTPUT_DIR, KEY_CLEAN_FRAME, KEY_SCREENSHOT};
 
 fn sample_feed() -> SnapmaticFeed {
     let mut feed = SnapmaticFeed::default();
@@ -393,4 +393,34 @@ fn settings_write_back_keeps_other_entries() {
     assert_eq!(back.get("mod.extra"), Some("1"));
     assert_eq!(Settings::from_config(&back), s);
     assert_eq!(back.get("mod.disable_dof"), Some("false"));
+}
+
+#[test]
+fn a_0_2_0_config_gets_the_new_keys_in_the_same_start() {
+    // Exactly what 0.2.0 wrote (its defaults seeded, the launcher's menu key), as the launcher
+    // embedded it into this start before the mod ran.
+    let embedded = "[keys]\nmenu = \"F8\"\nsnap_photo = \"Alt+K\"\nrecord_reel = \"Alt+R\"\ntake_screenshot = \"F12\"\nclean_frame = \"F9\"\n\n[mod]\nsnapmatic = true\nscreenshots = true\nclean_frame = false\n";
+    let (was, _) = Config::parse(embedded);
+    let (now, _) = Config::parse(&migrate_and_seed(embedded, None, None).unwrap());
+    let moved = |action: &str| {
+        let key = alloc::format!("keys.{action}");
+        moved_binding(was.get(&key), now.get(&key))
+    };
+    let ctrl = |k: viper_rt::keys::Key| vec![viper_rt::keys::Chord::new(k).ctrl()];
+    assert_eq!(moved("take_screenshot"), Some(ctrl(viper_rt::keys::Key::F12)));
+    assert_eq!(moved("clean_frame"), Some(ctrl(viper_rt::keys::Key::F9)));
+    for action in ["menu", "snap_photo", "record_reel"] {
+        assert_eq!(moved(action), None, "{action} stays");
+    }
+
+    // The next start embeds the migrated file: nothing moves any more.
+    let (again, _) = Config::parse(&now.to_toml());
+    assert_eq!(moved_binding(again.get("keys.take_screenshot"), now.get("keys.take_screenshot")), None);
+
+    // A key the player chose is not moved, and neither is a fresh install's missing key.
+    let custom = "[keys]\ntake_screenshot = \"F11\"\n";
+    let (was, _) = Config::parse(custom);
+    let (now, _) = Config::parse(&migrate_and_seed(custom, None, None).unwrap());
+    assert_eq!(moved_binding(was.get("keys.take_screenshot"), now.get("keys.take_screenshot")), None);
+    assert_eq!(moved_binding(None, Some("Ctrl+F12")), None);
 }

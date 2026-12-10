@@ -18,7 +18,7 @@ dependencies = [
 
 [[package]]
 name = "viper-better-snapmatic"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "viper",
  "viper-rt",

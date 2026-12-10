@@ -32,6 +32,7 @@ use core::cell::RefCell;
 
 use viper::audio;
 use viper::{Chord, Flow, Game, Key, Mod};
+use viper_rt::config::Config;
 
 use clean_frame::CleanFrame;
 use settings::{FrameMode, Settings, HOTKEYS};
@@ -132,6 +133,30 @@ pub(crate) fn part_off(g: &Game<'_>, part: &str) {
     let _ = g.notify(&alloc::format!("{part} is off. Turn it on in the Photo & Screenshot menu."));
 }
 
+/// Registers `action` on `default` (or the player's binding), or, when the one-time key
+/// migration has just moved its key, on the moved key at once: under a name used only for this
+/// start, since the config this start was given still binds the action's own name to the old key.
+/// The name is never written anywhere, so the config and Key Bindings only ever see `action`.
+fn action_now<F>(m: &mut Mod, migrated: Option<&Config>, action: &str, default: Chord, run: F)
+where
+    F: FnMut(&Game<'_>) -> viper::Result<()> + 'static,
+{
+    let now = migrated.and_then(|c| c.get(&alloc::format!("keys.{action}")));
+    match settings::moved_binding(m.key_setting(action), now) {
+        Some(chords) => {
+            viper::log!(
+                "photo-screenshot: `{action}` moved from {} to {} (the old default)",
+                m.key_setting(action).unwrap_or("").trim(),
+                now.unwrap_or("").trim()
+            );
+            m.action(&alloc::format!("{action}_moved"), chords, run);
+        }
+        None => {
+            m.action(action, default, run);
+        }
+    }
+}
+
 fn register(m: &mut Mod) {
     m.author("VIper Community");
     m.description("Screenshots, Snapmatic photos and Reels, and a clean frame without depth of field or vignette.");
@@ -149,8 +174,12 @@ fn register(m: &mut Mod) {
 
     m.mod_menu(menu::PhotoMenu { app: app.clone() });
 
+    // The one-time key migration runs here, before the actions are bound, so a key it moves
+    // works on its new binding from this start on (on_start then finds nothing left to do).
+    let migrated = settings::load_and_migrate();
+
     let a = app.clone();
-    m.action("take_screenshot", Chord::new(Key::F12).ctrl(), move |g| {
+    action_now(m, migrated.as_ref(), "take_screenshot", Chord::new(Key::F12).ctrl(), move |g| {
         let mut st = a.borrow_mut();
         // With the old Screenshot Mod still installed, its own hotkey takes the picture.
         if st.settings.screenshots && !st.legacy_shot {
@@ -178,7 +207,7 @@ fn register(m: &mut Mod) {
     });
 
     let a = app.clone();
-    m.action("clean_frame", Chord::new(Key::F9).ctrl(), move |g| {
+    action_now(m, migrated.as_ref(), "clean_frame", Chord::new(Key::F9).ctrl(), move |g| {
         // With the old No DoF & Vignette mod still installed, its own hotkey does this.
         if a.borrow().legacy_frame {
             return Ok(());

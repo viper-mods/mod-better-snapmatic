@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.2.2
+
+- The new default keys now work in the first game after the update. 0.2.1 moved a key still on
+  0.2.0's default (Screenshot F12, Clean frame F9) in the settings file only after the game had
+  read it, so that first game kept F12 / F9 and clashed with the menu key the launcher gives
+  another mod. Now Screenshot is on Ctrl+F12 and Clean frame on Ctrl+F9 right away. Keys you set
+  yourself are still kept.
+- Settings page: Reset Defaults no longer makes the one-time key move run again, so keys you
+  pick after a reset stay.
+
 ## v0.2.1
 
 - New default keys, so no other store mod shares them: Screenshot is now Ctrl+F12 (was F12) and
