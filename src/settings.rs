@@ -3,10 +3,10 @@
 //!
 //! ```toml
 //! [keys]
-//! snap_photo = "Alt+K"
-//! record_reel = "Alt+R"
-//! take_screenshot = "Ctrl+F12"
-//! clean_frame = "Ctrl+F9"
+//! snap_photo = "NumpadDivide"
+//! record_reel = "NumpadMultiply"
+//! take_screenshot = "Pause"
+//! clean_frame = "NumpadDecimal"
 //!
 //! [mod]
 //! snapmatic = true              # each part can be switched off on its own
@@ -53,33 +53,44 @@ pub struct Hotkey {
     pub fallbacks: &'static [&'static str],
 }
 
+// Plain keys that neither Keyboard and Mouse Settings, the game, VIper nor another store mod uses:
+// no Ctrl / Shift / Alt chord (Keyboard and Mouse Settings binds Ctrl = dive, Shift = sprint,
+// Alt = switch shoulder), and no bare F5-F12 (the launcher hands them out as mods' menu keys).
 pub const KEY_SNAP_PHOTO: Hotkey = Hotkey {
     action: "snap_photo",
-    default: "Alt+K",
+    default: "NumpadDivide",
     fallbacks: &[],
 };
 pub const KEY_RECORD_REEL: Hotkey = Hotkey {
     action: "record_reel",
-    default: "Alt+R",
+    default: "NumpadMultiply",
     fallbacks: &[],
 };
-// Bare F5-F12 are left alone: the launcher hands them out as other mods' menu keys.
 pub const KEY_SCREENSHOT: Hotkey = Hotkey {
     action: "take_screenshot",
-    default: "Ctrl+F12",
-    fallbacks: &["Alt+F12", "Ctrl+Shift+F12"],
+    default: "Pause",
+    fallbacks: &[],
 };
 pub const KEY_CLEAN_FRAME: Hotkey = Hotkey {
     action: "clean_frame",
-    default: "Ctrl+F9",
-    fallbacks: &["Alt+F9", "Ctrl+Shift+F9"],
+    default: "NumpadDecimal",
+    fallbacks: &[],
 };
 
-/// Version 0.2.0 wrote its defaults (and the merged mods' defaults it carried over) into the
-/// config, where they look like the player's own. A key still on one of these moves to today's
-/// default once; `[mod] keys_version` records that this was done.
-const OLD_DEFAULTS: [(&str, &str); 2] = [("take_screenshot", "F12"), ("clean_frame", "F9")];
-const KEYS_VERSION: &str = "2";
+/// Earlier versions wrote their defaults (0.2.0 also the merged mods' defaults it carried over,
+/// and 0.2.0-0.2.3 a fallback when the default was taken) into the config, where they look like
+/// the player's own. A key still on one of these moves to today's default once: each row applies
+/// while `[mod] keys_version` is below its version (F12 / F9 were moved by 0.2.1 already, so after
+/// that they are the player's choice).
+const OLD_DEFAULTS: [(&str, u32, &[&str]); 6] = [
+    ("snap_photo", 3, &["Alt+K"]),
+    ("record_reel", 3, &["Alt+R"]),
+    ("take_screenshot", 2, &["F12"]),
+    ("take_screenshot", 3, &["Ctrl+F12", "Alt+F12", "Ctrl+Shift+F12"]),
+    ("clean_frame", 2, &["F9"]),
+    ("clean_frame", 3, &["Ctrl+F9", "Alt+F9", "Ctrl+Shift+F9"]),
+];
+const KEYS_VERSION: u32 = 3;
 pub const HOTKEYS: [&Hotkey; 4] = [&KEY_SNAP_PHOTO, &KEY_RECORD_REEL, &KEY_SCREENSHOT, &KEY_CLEAN_FRAME];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -272,6 +283,14 @@ impl Settings {
 }
 
 /// Whether `binding` shares a key chord with another `[keys]` entry of `cfg` than `action`.
+/// Whether `value` binds exactly the keys of `old` (so `alt+k` matches `Alt+K`).
+fn same_binding(value: &str, old: &str) -> bool {
+    match (parse_bindings(value), parse_bindings(old)) {
+        (Ok(a), Ok(b)) => !a.is_empty() && a == b,
+        _ => false,
+    }
+}
+
 fn binding_taken(cfg: &Config, action: &str, binding: &str) -> bool {
     let Ok(want) = parse_bindings(binding) else { return true };
     cfg.section(config::SECTION_KEYS)
@@ -331,15 +350,17 @@ pub fn migrate_and_seed(ours: &str, legacy_shot: Option<&str>, legacy_frame: Opt
         }
     }
 
-    // Keys still on 0.2.0's defaults move to the new ones (once).
-    if cfg.get("mod.keys_version").is_none() {
-        for (action, old) in OLD_DEFAULTS {
+    // Keys still on an earlier version's default move to the new ones (once): the key is removed
+    // here and gets today's default below.
+    let done = cfg.get("mod.keys_version").and_then(|v| v.trim().parse::<u32>().ok()).unwrap_or(0);
+    if done < KEYS_VERSION {
+        for (action, before, olds) in OLD_DEFAULTS {
             let key = format!("keys.{action}");
-            if cfg.get(&key).is_some_and(|v| v.trim().eq_ignore_ascii_case(old)) {
+            if done < before && cfg.get(&key).is_some_and(|v| olds.iter().any(|o| same_binding(v, o))) {
                 cfg.remove(&key);
             }
         }
-        cfg.set("mod.keys_version", KEYS_VERSION);
+        cfg.set("mod.keys_version", &KEYS_VERSION.to_string());
     }
 
     // Defaults for everything still missing.
@@ -386,9 +407,31 @@ pub fn moved_binding(embedded: Option<&str>, now: Option<&str>) -> Option<Vec<Ch
 
 /// The bindings to show in the menu, by action (`"none"` when unbound).
 pub fn key_label(cfg: &Config, hk: &Hotkey) -> String {
-    cfg.get(&format!("keys.{}", hk.action))
-        .map(|v| v.trim().to_string())
-        .unwrap_or_else(|| hk.default.to_string())
+    let v = cfg.get(&format!("keys.{}", hk.action)).map(str::trim).unwrap_or(hk.default);
+    let first = v.split(',').next().unwrap_or("").trim();
+    if first.is_empty() || first.eq_ignore_ascii_case("none") {
+        return "no key".to_string();
+    }
+    pretty_key(first)
+}
+
+/// A key name as the player reads it: `Num /` for `NumpadDivide`, `Num 7` for `Numpad7`.
+pub fn pretty_key(name: &str) -> String {
+    let n = name.trim();
+    let lower = n.to_ascii_lowercase();
+    if let Some(rest) = lower.strip_prefix("numpad").or_else(|| lower.strip_prefix("num")) {
+        let sym = match rest {
+            "divide" | "slash" => "/",
+            "multiply" | "star" => "*",
+            "subtract" | "minus" => "-",
+            "add" | "plus" => "+",
+            "decimal" | "dot" => ".",
+            d if d.len() == 1 && d.as_bytes()[0].is_ascii_digit() => d,
+            _ => return n.to_string(),
+        };
+        return format!("Num {sym}");
+    }
+    n.to_string()
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -14,7 +14,7 @@ use crate::feed::{
 use crate::gallery::render_gallery_html;
 use crate::platform::{expand_env_vars, parent_dir, strip_viper_rt_dir, uniform, SystemTime};
 use crate::screenshot::file_name;
-use crate::settings::{key_label, migrate_and_seed, moved_binding, FrameMode, ImageFormat, Settings, DEFAULT_OUTPUT_DIR, KEY_CLEAN_FRAME, KEY_SCREENSHOT};
+use crate::settings::{key_label, migrate_and_seed, HOTKEYS, moved_binding, FrameMode, ImageFormat, Settings, DEFAULT_OUTPUT_DIR, KEY_CLEAN_FRAME, KEY_SCREENSHOT};
 
 fn sample_feed() -> SnapmaticFeed {
     let mut feed = SnapmaticFeed::default();
@@ -270,10 +270,10 @@ fn fresh_config_gets_every_default() {
     assert!(problems.is_empty(), "{problems:?}");
     assert_eq!(Settings::from_config(&cfg), Settings::default());
     for (k, v) in [
-        ("snap_photo", "Alt+K"),
-        ("record_reel", "Alt+R"),
-        ("take_screenshot", "Ctrl+F12"),
-        ("clean_frame", "Ctrl+F9"),
+        ("snap_photo", "NumpadDivide"),
+        ("record_reel", "NumpadMultiply"),
+        ("take_screenshot", "Pause"),
+        ("clean_frame", "NumpadDecimal"),
     ] {
         assert_eq!(cfg.get(&format!("keys.{k}")), Some(v));
     }
@@ -286,7 +286,7 @@ fn existing_snapmatic_config_keeps_its_keys() {
     let (cfg, _) = Config::parse(&migrate_and_seed(ours, None, None).unwrap());
     assert_eq!(cfg.get("keys.menu"), Some("F7"));
     assert_eq!(cfg.get("keys.snap_photo"), Some("Ctrl+K"));
-    assert_eq!(cfg.get("keys.record_reel"), Some("Alt+R"));
+    assert_eq!(cfg.get("keys.record_reel"), Some("NumpadMultiply"));
     assert_eq!(cfg.get("mod.clean_frame"), Some("false"));
 }
 
@@ -337,17 +337,27 @@ fn no_dof_vignette_settings_carry_over() {
 
 #[test]
 fn new_hotkeys_avoid_keys_this_mod_already_uses() {
-    // A menu key put on the defaults: they take the first free fallback.
-    let ours = "[keys]\nmenu = \"Ctrl+F12, Ctrl+F9\"\n";
+    // A menu key put on the defaults: they have no fallback, so they stay unbound.
+    let ours = "[keys]\nmenu = \"Pause, NumpadDecimal\"\n";
     let (cfg, _) = Config::parse(&migrate_and_seed(ours, None, None).unwrap());
-    assert_eq!(cfg.get("keys.menu"), Some("Ctrl+F12, Ctrl+F9"));
-    assert_eq!(cfg.get("keys.take_screenshot"), Some("Alt+F12"));
-    assert_eq!(cfg.get("keys.clean_frame"), Some("Alt+F9"));
+    assert_eq!(cfg.get("keys.menu"), Some("Pause, NumpadDecimal"));
+    assert_eq!(cfg.get("keys.take_screenshot"), Some("none"));
+    assert_eq!(cfg.get("keys.clean_frame"), Some("none"));
+    assert_eq!(cfg.get("keys.snap_photo"), Some("NumpadDivide"));
 
     // The old Screenshot Mod's key is not taken over when it collides either.
-    let shot = "[keys]\ntake_screenshot = \"Ctrl+F12\"\n";
+    let shot = "[keys]\ntake_screenshot = \"Pause\"\n";
     let (cfg, _) = Config::parse(&migrate_and_seed(ours, Some(shot), None).unwrap());
-    assert_eq!(cfg.get("keys.take_screenshot"), Some("Alt+F12"));
+    assert_eq!(cfg.get("keys.take_screenshot"), Some("none"));
+}
+
+#[test]
+fn new_defaults_are_plain_keys() {
+    for hk in HOTKEYS {
+        for c in viper_rt::keys::parse_bindings(hk.default).unwrap() {
+            assert!(!c.ctrl && !c.shift && !c.alt, "{} default {} is a chord", hk.action, hk.default);
+        }
+    }
 }
 
 #[test]
@@ -356,29 +366,53 @@ fn keys_left_on_the_old_defaults_move_once() {
     let old = "[keys]\nmenu = \"F7\"\nsnap_photo = \"Alt+K\"\nrecord_reel = \"Alt+R\"\ntake_screenshot = \"F12\"\nclean_frame = \"F9\"\n";
     let text = migrate_and_seed(old, None, None).unwrap();
     let (cfg, _) = Config::parse(&text);
-    assert_eq!(cfg.get("keys.take_screenshot"), Some("Ctrl+F12"));
-    assert_eq!(cfg.get("keys.clean_frame"), Some("Ctrl+F9"));
+    assert_eq!(cfg.get("keys.snap_photo"), Some("NumpadDivide"));
+    assert_eq!(cfg.get("keys.record_reel"), Some("NumpadMultiply"));
+    assert_eq!(cfg.get("keys.take_screenshot"), Some("Pause"));
+    assert_eq!(cfg.get("keys.clean_frame"), Some("NumpadDecimal"));
     assert_eq!(cfg.get("keys.menu"), Some("F7"));
-    assert_eq!(cfg.get("mod.keys_version"), Some("2"));
+    assert_eq!(cfg.get("mod.keys_version"), Some("3"));
     assert!(migrate_and_seed(&text, None, None).is_none(), "second run changes nothing");
 
+    // What 0.2.1-0.2.3 wrote (keys_version 2), including the fallbacks they used when the default
+    // was taken.
+    for (shot, frame) in [("Ctrl+F12", "Ctrl+F9"), ("alt+f12", "Alt+F9"), ("Ctrl+Shift+F12", "Ctrl+Shift+F9")] {
+        let v2 = alloc::format!(
+            "[keys]\nsnap_photo = \"Alt+K\"\nrecord_reel = \"Alt+R\"\ntake_screenshot = \"{shot}\"\nclean_frame = \"{frame}\"\n\n[mod]\nkeys_version = \"2\"\n"
+        );
+        let (cfg, _) = Config::parse(&migrate_and_seed(&v2, None, None).unwrap());
+        assert_eq!(cfg.get("keys.take_screenshot"), Some("Pause"), "{shot}");
+        assert_eq!(cfg.get("keys.clean_frame"), Some("NumpadDecimal"), "{frame}");
+        assert_eq!(cfg.get("keys.snap_photo"), Some("NumpadDivide"));
+        assert_eq!(cfg.get("mod.keys_version"), Some("3"));
+    }
+
     // Keys the player changed stay.
-    let custom = "[keys]\ntake_screenshot = \"F11\"\nclean_frame = \"none\"\n";
+    let custom = "[keys]\ntake_screenshot = \"F11\"\nclean_frame = \"none\"\nsnap_photo = \"Ctrl+K\"\n";
     let (cfg, _) = Config::parse(&migrate_and_seed(custom, None, None).unwrap());
     assert_eq!(cfg.get("keys.take_screenshot"), Some("F11"));
     assert_eq!(cfg.get("keys.clean_frame"), Some("none"));
+    assert_eq!(cfg.get("keys.snap_photo"), Some("Ctrl+K"));
 
-    // Once moved, choosing F12 again is the player's choice and is kept.
+    // Once moved by 0.2.1, choosing F12 again is the player's choice and is kept.
     let chosen = "[keys]\ntake_screenshot = \"F12\"\n\n[mod]\nkeys_version = \"2\"\n";
     let (cfg, _) = Config::parse(&migrate_and_seed(chosen, None, None).unwrap());
     assert_eq!(cfg.get("keys.take_screenshot"), Some("F12"));
+    // And after this move, choosing an old default again is kept too.
+    let chosen = "[keys]\ntake_screenshot = \"Ctrl+F12\"\nsnap_photo = \"Alt+K\"\n\n[mod]\nkeys_version = \"3\"\n";
+    let (cfg, _) = Config::parse(&migrate_and_seed(chosen, None, None).unwrap());
+    assert_eq!(cfg.get("keys.take_screenshot"), Some("Ctrl+F12"));
+    assert_eq!(cfg.get("keys.snap_photo"), Some("Alt+K"));
 
     // The merged mods' old default keys move too; their custom ones carry over.
     let shot = "[keys]\ntake_screenshot = \"F12\"\n";
     let frame = "[keys]\ntoggle = \"F9\"\n";
     let (cfg, _) = Config::parse(&migrate_and_seed("", Some(shot), Some(frame)).unwrap());
-    assert_eq!(cfg.get("keys.take_screenshot"), Some("Ctrl+F12"));
-    assert_eq!(cfg.get("keys.clean_frame"), Some("Ctrl+F9"));
+    assert_eq!(cfg.get("keys.take_screenshot"), Some("Pause"));
+    assert_eq!(cfg.get("keys.clean_frame"), Some("NumpadDecimal"));
+    let shot = "[keys]\ntake_screenshot = \"Insert\"\n";
+    let (cfg, _) = Config::parse(&migrate_and_seed("", Some(shot), None).unwrap());
+    assert_eq!(cfg.get("keys.take_screenshot"), Some("Insert"));
 }
 
 #[test]
@@ -406,12 +440,12 @@ fn a_0_2_0_config_gets_the_new_keys_in_the_same_start() {
         let key = alloc::format!("keys.{action}");
         moved_binding(was.get(&key), now.get(&key))
     };
-    let ctrl = |k: viper_rt::keys::Key| vec![viper_rt::keys::Chord::new(k).ctrl()];
-    assert_eq!(moved("take_screenshot"), Some(ctrl(viper_rt::keys::Key::F12)));
-    assert_eq!(moved("clean_frame"), Some(ctrl(viper_rt::keys::Key::F9)));
-    for action in ["menu", "snap_photo", "record_reel"] {
-        assert_eq!(moved(action), None, "{action} stays");
-    }
+    let plain = |k: viper_rt::keys::Key| vec![viper_rt::keys::Chord::new(k)];
+    assert_eq!(moved("take_screenshot"), Some(plain(viper_rt::keys::Key::Pause)));
+    assert_eq!(moved("clean_frame"), Some(plain(viper_rt::keys::Key::NumpadDecimal)));
+    assert_eq!(moved("snap_photo"), Some(plain(viper_rt::keys::Key::NumpadDivide)));
+    assert_eq!(moved("record_reel"), Some(plain(viper_rt::keys::Key::NumpadMultiply)));
+    assert_eq!(moved("menu"), None, "the menu key stays");
 
     // The next start embeds the migrated file: nothing moves any more.
     let (again, _) = Config::parse(&now.to_toml());
@@ -422,7 +456,7 @@ fn a_0_2_0_config_gets_the_new_keys_in_the_same_start() {
     let (was, _) = Config::parse(custom);
     let (now, _) = Config::parse(&migrate_and_seed(custom, None, None).unwrap());
     assert_eq!(moved_binding(was.get("keys.take_screenshot"), now.get("keys.take_screenshot")), None);
-    assert_eq!(moved_binding(None, Some("Ctrl+F12")), None);
+    assert_eq!(moved_binding(None, Some("Pause")), None);
 }
 
 #[test]

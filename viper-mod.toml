@@ -2,7 +2,7 @@
 id = "better-snapmatic"
 dll = "viper_better_snapmatic.dll"
 name = "Photo & Screenshot"
-description = "Full-resolution PNG/BMP screenshots to a folder you choose (Ctrl+F12), Snapmatic photos (Alt+K) and Reels (Alt+R) posted to Jason's or Lucia's profile with contact reactions and a browser gallery, and a clean frame without depth of field or vignette (Ctrl+F9). Each part has its own on/off switch."
+description = "Full-resolution PNG/BMP screenshots to a folder you choose (Pause), Snapmatic photos (Num /) and Reels (Num *) posted to Jason's or Lucia's profile with contact reactions and a browser gallery, and a clean frame without depth of field or vignette (Num .). Each part has its own on/off switch."
 license = "GPL-3.0-or-later"
 abi = 2
 ui = "viper_better_snapmatic.ui.html"

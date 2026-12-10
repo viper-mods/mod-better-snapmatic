@@ -135,7 +135,7 @@ pub fn render_gallery_html(feed: &SnapmaticFeed) -> String {
     }
 
     let empty_block = if feed.posts.is_empty() {
-        "<div class=\"empty\">No Snapmatic posts yet. Press <code>Alt+K</code> for a Photo or <code>Alt+R</code> for a Reel in GTA VI!</div>"
+        "<div class=\"empty\">No Snapmatic posts yet. Take a Photo or record a Reel in GTA VI (the keys are in the Photo &amp; Screenshot menu)!</div>"
     } else {
         ""
     };

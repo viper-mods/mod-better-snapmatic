@@ -1,11 +1,11 @@
 //! Photo & Screenshot (`viper_better_snapmatic`): one mod for taking pictures in GTA VI.
 //!
-//! - **Screenshots** (`take_screenshot`, `Ctrl+F12`): the game window at full resolution as PNG or BMP,
+//! - **Screenshots** (`take_screenshot`, `Pause`): the game window at full resolution as PNG or BMP,
 //!   saved with a timestamped name to a folder set on the launcher's setup page.
-//! - **Snapmatic** (`snap_photo` `Alt+K`, `record_reel` `Alt+R`): photos and short Reels posted to
+//! - **Snapmatic** (`snap_photo` `NumpadDivide`, `record_reel` `NumpadMultiply`): photos and short Reels posted to
 //!   Jason's or Lucia's profile, sent to contacts for reactions, browsed in the menu and in
 //!   `mods\viper-snapmatic\gallery.html`.
-//! - **Clean frame** (`clean_frame`, `Ctrl+F9`): turns off depth of field and/or the vignette.
+//! - **Clean frame** (`clean_frame`, `NumpadDecimal`): turns off depth of field and/or the vignette.
 //!
 //! Each part has its own on/off switch (menu, setup page, or `[mod]` in the config). This mod
 //! replaces Screenshot Mod and No DoF & Vignette; their settings are carried over on first start
@@ -60,7 +60,7 @@ pub(crate) struct KeyLabels([String; 4]);
 
 impl KeyLabels {
     fn defaults() -> Self {
-        Self(HOTKEYS.map(|h| String::from(h.default)))
+        Self(HOTKEYS.map(|h| settings::pretty_key(h.default)))
     }
     fn from_config(cfg: &viper_rt::config::Config) -> Self {
         Self(HOTKEYS.map(|h| settings::key_label(cfg, h)))
@@ -179,7 +179,7 @@ fn register(m: &mut Mod) {
     let migrated = settings::load_and_migrate();
 
     let a = app.clone();
-    action_now(m, migrated.as_ref(), "take_screenshot", Chord::new(Key::F12).ctrl(), move |g| {
+    action_now(m, migrated.as_ref(), "take_screenshot", Chord::new(Key::Pause), move |g| {
         let mut st = a.borrow_mut();
         // With the old Screenshot Mod still installed, its own hotkey takes the picture.
         if st.settings.screenshots && !st.legacy_shot {
@@ -189,7 +189,7 @@ fn register(m: &mut Mod) {
     });
 
     let a = app.clone();
-    m.action("snap_photo", Chord::new(Key::K).alt(), move |g| {
+    action_now(m, migrated.as_ref(), "snap_photo", Chord::new(Key::NumpadDivide), move |g| {
         let mut st = a.borrow_mut();
         if st.settings.snapmatic {
             st.snap.snap_photo(g);
@@ -198,7 +198,7 @@ fn register(m: &mut Mod) {
     });
 
     let a = app.clone();
-    m.action("record_reel", Chord::new(Key::R).alt(), move |g| {
+    action_now(m, migrated.as_ref(), "record_reel", Chord::new(Key::NumpadMultiply), move |g| {
         let mut st = a.borrow_mut();
         if st.settings.snapmatic {
             st.snap.toggle_reel(g);
@@ -207,7 +207,7 @@ fn register(m: &mut Mod) {
     });
 
     let a = app.clone();
-    action_now(m, migrated.as_ref(), "clean_frame", Chord::new(Key::F9).ctrl(), move |g| {
+    action_now(m, migrated.as_ref(), "clean_frame", Chord::new(Key::NumpadDecimal), move |g| {
         // With the old No DoF & Vignette mod still installed, its own hotkey does this.
         if a.borrow().legacy_frame {
             return Ok(());

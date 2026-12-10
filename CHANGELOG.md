@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.2.4
+
+- Built on VIper framework 9d713180: menu text that is too long now shrinks, then ends in "…".
+- New default keys, plain keys that Keyboard and Mouse Settings, the game and other store mods
+  don't use: Take Screenshot **Pause** (was Ctrl+F12), Snap Photo **Num /** (was Alt+K), Record
+  Reel **Num \*** (was Alt+R), Clean frame **Num .** (was Ctrl+F9). With Keyboard and Mouse
+  Settings, Ctrl also made you dive and Alt switched shoulders. Keys still on a default an earlier
+  version wrote into the settings file (including its fallbacks Alt+F12 / Ctrl+Shift+F12 and
+  Alt+F9 / Ctrl+Shift+F9) move once, in the same game; keys you set yourself stay. The menu and
+  the settings page show the new keys.
+
 ## v0.2.3
 
 - Screenshots and Snapmatic photos are no longer pure white. The mod copied the game window
