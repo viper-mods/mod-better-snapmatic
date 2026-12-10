@@ -11,14 +11,14 @@ checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
 [[package]]
 name = "viper"
 version = "0.2.21"
-source = "git+https://github.com/viper-community/viper?rev=e6ac0ebb77d3ea28f64c2e4d4a342ee9b237bac7#e6ac0ebb77d3ea28f64c2e4d4a342ee9b237bac7"
+source = "git+https://github.com/viper-community/viper?rev=b73a89d26a4e3c6fd42d8454831df611c56c3fe1#b73a89d26a4e3c6fd42d8454831df611c56c3fe1"
 dependencies = [
  "viper-rt",
 ]
 
 [[package]]
 name = "viper-better-snapmatic"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "viper",
  "viper-rt",
@@ -27,12 +27,12 @@ dependencies = [
 [[package]]
 name = "viper-layout"
 version = "0.2.21"
-source = "git+https://github.com/viper-community/viper?rev=e6ac0ebb77d3ea28f64c2e4d4a342ee9b237bac7#e6ac0ebb77d3ea28f64c2e4d4a342ee9b237bac7"
+source = "git+https://github.com/viper-community/viper?rev=b73a89d26a4e3c6fd42d8454831df611c56c3fe1#b73a89d26a4e3c6fd42d8454831df611c56c3fe1"
 
 [[package]]
 name = "viper-rt"
 version = "0.2.21"
-source = "git+https://github.com/viper-community/viper?rev=e6ac0ebb77d3ea28f64c2e4d4a342ee9b237bac7#e6ac0ebb77d3ea28f64c2e4d4a342ee9b237bac7"
+source = "git+https://github.com/viper-community/viper?rev=b73a89d26a4e3c6fd42d8454831df611c56c3fe1#b73a89d26a4e3c6fd42d8454831df611c56c3fe1"
 dependencies = [
  "libm",
  "viper-layout",

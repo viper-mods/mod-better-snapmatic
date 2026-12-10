@@ -211,7 +211,7 @@
       <div class="toggle-row">
         <div class="toggle-copy">
           <strong>Screenshots</strong>
-          <span>Full-resolution PNG/BMP screenshots on a hotkey (default F12)</span>
+          <span>Full-resolution PNG/BMP screenshots on a hotkey (default Ctrl+F12)</span>
         </div>
         <label class="switch">
           <input id="screenshots" type="checkbox" checked />
@@ -231,7 +231,7 @@
       <div class="toggle-row">
         <div class="toggle-copy">
           <strong>Clean Frame</strong>
-          <span>Turn off depth of field and/or the vignette (toggle in game with F9)</span>
+          <span>Turn off depth of field and/or the vignette (toggle in game with Ctrl+F9)</span>
         </div>
         <label class="switch">
           <input id="clean_frame" type="checkbox" />
@@ -313,7 +313,7 @@
       <div class="grid">
         <div class="field">
           <label for="take_screenshot">Take Screenshot</label>
-          <input id="take_screenshot" type="text" class="mono" placeholder="F12" />
+          <input id="take_screenshot" type="text" class="mono" placeholder="Ctrl+F12" />
         </div>
         <div class="field">
           <label for="snap_photo">Snap &amp; Post Photo</label>
@@ -325,14 +325,14 @@
         </div>
         <div class="field">
           <label for="clean_frame_key">Clean Frame On/Off</label>
-          <input id="clean_frame_key" type="text" class="mono" placeholder="F9" />
+          <input id="clean_frame_key" type="text" class="mono" placeholder="Ctrl+F9" />
         </div>
         <div class="field">
           <label for="menu">In-Game Menu</label>
           <input id="menu" type="text" class="mono" placeholder="Auto-assigned by the launcher" />
         </div>
       </div>
-      <div class="hint" style="margin-top: 8px;">Examples: F12, Alt+F12, Ctrl+Shift+S, none. F1 is reserved by the emulator.</div>
+      <div class="hint" style="margin-top: 8px;">Examples: Ctrl+F12, Alt+F12, Ctrl+Shift+S, none. F1 is reserved by the emulator.</div>
     </details>
 
     <div class="footer">
@@ -356,7 +356,7 @@
     toast_notifications: true,
     frame_mode: "both",
   };
-  const KEYS = { take_screenshot: "F12", snap_photo: "Alt+K", record_reel: "Alt+R", clean_frame: "F9" };
+  const KEYS = { take_screenshot: "Ctrl+F12", snap_photo: "Alt+K", record_reel: "Alt+R", clean_frame: "Ctrl+F9" };
   // Input id for each hotkey (the Clean frame switch already uses the id "clean_frame").
   const KEY_INPUT = { take_screenshot: "take_screenshot", snap_photo: "snap_photo", record_reel: "record_reel", clean_frame: "clean_frame_key" };
   const IDLE = "Changes apply the next time you launch GTA VI";

@@ -5,8 +5,8 @@
 //! [keys]
 //! snap_photo = "Alt+K"
 //! record_reel = "Alt+R"
-//! take_screenshot = "F12"
-//! clean_frame = "F9"
+//! take_screenshot = "Ctrl+F12"
+//! clean_frame = "Ctrl+F9"
 //!
 //! [mod]
 //! snapmatic = true              # each part can be switched off on its own
@@ -63,16 +63,23 @@ pub const KEY_RECORD_REEL: Hotkey = Hotkey {
     default: "Alt+R",
     fallbacks: &[],
 };
+// Bare F5-F12 are left alone: the launcher hands them out as other mods' menu keys.
 pub const KEY_SCREENSHOT: Hotkey = Hotkey {
     action: "take_screenshot",
-    default: "F12",
-    fallbacks: &["Ctrl+F12", "Alt+F12"],
+    default: "Ctrl+F12",
+    fallbacks: &["Alt+F12", "Ctrl+Shift+F12"],
 };
 pub const KEY_CLEAN_FRAME: Hotkey = Hotkey {
     action: "clean_frame",
-    default: "F9",
-    fallbacks: &["Ctrl+F9", "Alt+F9"],
+    default: "Ctrl+F9",
+    fallbacks: &["Alt+F9", "Ctrl+Shift+F9"],
 };
+
+/// Version 0.2.0 wrote its defaults (and the merged mods' defaults it carried over) into the
+/// config, where they look like the player's own. A key still on one of these moves to today's
+/// default once; `[mod] keys_version` records that this was done.
+const OLD_DEFAULTS: [(&str, &str); 2] = [("take_screenshot", "F12"), ("clean_frame", "F9")];
+const KEYS_VERSION: &str = "2";
 pub const HOTKEYS: [&Hotkey; 4] = [&KEY_SNAP_PHOTO, &KEY_RECORD_REEL, &KEY_SCREENSHOT, &KEY_CLEAN_FRAME];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -322,6 +329,17 @@ pub fn migrate_and_seed(ours: &str, legacy_shot: Option<&str>, legacy_frame: Opt
                 cfg.set("keys.clean_frame", v);
             }
         }
+    }
+
+    // Keys still on 0.2.0's defaults move to the new ones (once).
+    if cfg.get("mod.keys_version").is_none() {
+        for (action, old) in OLD_DEFAULTS {
+            let key = format!("keys.{action}");
+            if cfg.get(&key).is_some_and(|v| v.trim().eq_ignore_ascii_case(old)) {
+                cfg.remove(&key);
+            }
+        }
+        cfg.set("mod.keys_version", KEYS_VERSION);
     }
 
     // Defaults for everything still missing.

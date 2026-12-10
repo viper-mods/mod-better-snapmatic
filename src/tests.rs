@@ -272,8 +272,8 @@ fn fresh_config_gets_every_default() {
     for (k, v) in [
         ("snap_photo", "Alt+K"),
         ("record_reel", "Alt+R"),
-        ("take_screenshot", "F12"),
-        ("clean_frame", "F9"),
+        ("take_screenshot", "Ctrl+F12"),
+        ("clean_frame", "Ctrl+F9"),
     ] {
         assert_eq!(cfg.get(&format!("keys.{k}")), Some(v));
     }
@@ -337,17 +337,48 @@ fn no_dof_vignette_settings_carry_over() {
 
 #[test]
 fn new_hotkeys_avoid_keys_this_mod_already_uses() {
-    // An older install had its menu auto-assigned to F12 and F9.
-    let ours = "[keys]\nmenu = \"F12, F9\"\n";
+    // A menu key put on the defaults: they take the first free fallback.
+    let ours = "[keys]\nmenu = \"Ctrl+F12, Ctrl+F9\"\n";
     let (cfg, _) = Config::parse(&migrate_and_seed(ours, None, None).unwrap());
-    assert_eq!(cfg.get("keys.menu"), Some("F12, F9"));
-    assert_eq!(cfg.get("keys.take_screenshot"), Some("Ctrl+F12"));
-    assert_eq!(cfg.get("keys.clean_frame"), Some("Ctrl+F9"));
+    assert_eq!(cfg.get("keys.menu"), Some("Ctrl+F12, Ctrl+F9"));
+    assert_eq!(cfg.get("keys.take_screenshot"), Some("Alt+F12"));
+    assert_eq!(cfg.get("keys.clean_frame"), Some("Alt+F9"));
 
     // The old Screenshot Mod's key is not taken over when it collides either.
-    let shot = "[keys]\ntake_screenshot = \"F12\"\n";
+    let shot = "[keys]\ntake_screenshot = \"Ctrl+F12\"\n";
     let (cfg, _) = Config::parse(&migrate_and_seed(ours, Some(shot), None).unwrap());
+    assert_eq!(cfg.get("keys.take_screenshot"), Some("Alt+F12"));
+}
+
+#[test]
+fn keys_left_on_the_old_defaults_move_once() {
+    // What 0.2.0 seeded, plus a menu key the launcher assigned.
+    let old = "[keys]\nmenu = \"F7\"\nsnap_photo = \"Alt+K\"\nrecord_reel = \"Alt+R\"\ntake_screenshot = \"F12\"\nclean_frame = \"F9\"\n";
+    let text = migrate_and_seed(old, None, None).unwrap();
+    let (cfg, _) = Config::parse(&text);
     assert_eq!(cfg.get("keys.take_screenshot"), Some("Ctrl+F12"));
+    assert_eq!(cfg.get("keys.clean_frame"), Some("Ctrl+F9"));
+    assert_eq!(cfg.get("keys.menu"), Some("F7"));
+    assert_eq!(cfg.get("mod.keys_version"), Some("2"));
+    assert!(migrate_and_seed(&text, None, None).is_none(), "second run changes nothing");
+
+    // Keys the player changed stay.
+    let custom = "[keys]\ntake_screenshot = \"F11\"\nclean_frame = \"none\"\n";
+    let (cfg, _) = Config::parse(&migrate_and_seed(custom, None, None).unwrap());
+    assert_eq!(cfg.get("keys.take_screenshot"), Some("F11"));
+    assert_eq!(cfg.get("keys.clean_frame"), Some("none"));
+
+    // Once moved, choosing F12 again is the player's choice and is kept.
+    let chosen = "[keys]\ntake_screenshot = \"F12\"\n\n[mod]\nkeys_version = \"2\"\n";
+    let (cfg, _) = Config::parse(&migrate_and_seed(chosen, None, None).unwrap());
+    assert_eq!(cfg.get("keys.take_screenshot"), Some("F12"));
+
+    // The merged mods' old default keys move too; their custom ones carry over.
+    let shot = "[keys]\ntake_screenshot = \"F12\"\n";
+    let frame = "[keys]\ntoggle = \"F9\"\n";
+    let (cfg, _) = Config::parse(&migrate_and_seed("", Some(shot), Some(frame)).unwrap());
+    assert_eq!(cfg.get("keys.take_screenshot"), Some("Ctrl+F12"));
+    assert_eq!(cfg.get("keys.clean_frame"), Some("Ctrl+F9"));
 }
 
 #[test]

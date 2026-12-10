@@ -1,11 +1,11 @@
 //! Photo & Screenshot (`viper_better_snapmatic`): one mod for taking pictures in GTA VI.
 //!
-//! - **Screenshots** (`take_screenshot`, `F12`): the game window at full resolution as PNG or BMP,
+//! - **Screenshots** (`take_screenshot`, `Ctrl+F12`): the game window at full resolution as PNG or BMP,
 //!   saved with a timestamped name to a folder set on the launcher's setup page.
 //! - **Snapmatic** (`snap_photo` `Alt+K`, `record_reel` `Alt+R`): photos and short Reels posted to
 //!   Jason's or Lucia's profile, sent to contacts for reactions, browsed in the menu and in
 //!   `mods\viper-snapmatic\gallery.html`.
-//! - **Clean frame** (`clean_frame`, `F9`): turns off depth of field and/or the vignette.
+//! - **Clean frame** (`clean_frame`, `Ctrl+F9`): turns off depth of field and/or the vignette.
 //!
 //! Each part has its own on/off switch (menu, setup page, or `[mod]` in the config). This mod
 //! replaces Screenshot Mod and No DoF & Vignette; their settings are carried over on first start
@@ -150,7 +150,7 @@ fn register(m: &mut Mod) {
     m.mod_menu(menu::PhotoMenu { app: app.clone() });
 
     let a = app.clone();
-    m.action("take_screenshot", Key::F12, move |g| {
+    m.action("take_screenshot", Chord::new(Key::F12).ctrl(), move |g| {
         let mut st = a.borrow_mut();
         // With the old Screenshot Mod still installed, its own hotkey takes the picture.
         if st.settings.screenshots && !st.legacy_shot {
@@ -178,7 +178,7 @@ fn register(m: &mut Mod) {
     });
 
     let a = app.clone();
-    m.action("clean_frame", Key::F9, move |g| {
+    m.action("clean_frame", Chord::new(Key::F9).ctrl(), move |g| {
         // With the old No DoF & Vignette mod still installed, its own hotkey does this.
         if a.borrow().legacy_frame {
             return Ok(());

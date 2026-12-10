@@ -1,7 +1,7 @@
 [package]
 name = "viper-better-snapmatic"
 description = "Photo & Screenshot: full-resolution screenshots, Snapmatic photos and Reels, and a clean frame without depth of field or vignette."
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 license = "GPL-3.0-or-later"
 publish = false
@@ -13,8 +13,8 @@ name = "viper_better_snapmatic"
 crate-type = ["cdylib"]
 
 [dependencies]
-viper = { git = "https://github.com/viper-community/viper", rev = "e6ac0ebb77d3ea28f64c2e4d4a342ee9b237bac7" }
-viper-rt = { git = "https://github.com/viper-community/viper", rev = "e6ac0ebb77d3ea28f64c2e4d4a342ee9b237bac7" }
+viper = { git = "https://github.com/viper-community/viper", rev = "b73a89d26a4e3c6fd42d8454831df611c56c3fe1" }
+viper-rt = { git = "https://github.com/viper-community/viper", rev = "b73a89d26a4e3c6fd42d8454831df611c56c3fe1" }
 
 [profile.dev]
 panic = "abort"

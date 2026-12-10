@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.2.1
+
+- New default keys, so no other store mod shares them: Screenshot is now Ctrl+F12 (was F12) and
+  Clean frame Ctrl+F9 (was F9). Bare F5-F12 are the keys the launcher gives other mods' menus.
+- Keys you set yourself are kept. A key still on the old default (F12 or F9, which 0.2.0 wrote
+  into the settings file, also when it came from Screenshot Mod or No DoF & Vignette) moves to the
+  new default once; bind it back in Key Bindings or on the settings page if you want it, and
+  it stays.
+
 ## v0.2.0
 
 Better Snapmatic, Screenshot Mod and No DoF & Vignette are now one mod: **Photo & Screenshot**.
