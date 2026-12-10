@@ -12,7 +12,7 @@ use crate::feed::{
     REACTION_DELAY_MAX_MS, REACTION_DELAY_MIN_MS,
 };
 use crate::gallery::render_gallery_html;
-use crate::platform::{expand_env_vars, parent_dir, strip_viper_rt_dir, SystemTime};
+use crate::platform::{expand_env_vars, parent_dir, strip_viper_rt_dir, uniform, SystemTime};
 use crate::screenshot::file_name;
 use crate::settings::{key_label, migrate_and_seed, moved_binding, FrameMode, ImageFormat, Settings, DEFAULT_OUTPUT_DIR, KEY_CLEAN_FRAME, KEY_SCREENSHOT};
 
@@ -423,4 +423,18 @@ fn a_0_2_0_config_gets_the_new_keys_in_the_same_start() {
     let (now, _) = Config::parse(&migrate_and_seed(custom, None, None).unwrap());
     assert_eq!(moved_binding(was.get("keys.take_screenshot"), now.get("keys.take_screenshot")), None);
     assert_eq!(moved_binding(None, Some("Ctrl+F12")), None);
+}
+
+#[test]
+fn flat_captures_count_as_blank() {
+    // A pure white frame (what GDI returns for a flip-model window) is blank, alpha ignored.
+    let white = vec![255u8; 4 * 64];
+    assert!(uniform(&white));
+    let mut alpha_only = white.clone();
+    alpha_only[7] = 0;
+    assert!(uniform(&alpha_only));
+    let mut real = white;
+    real[40] = 12;
+    assert!(!uniform(&real));
+    assert!(uniform(&[]));
 }

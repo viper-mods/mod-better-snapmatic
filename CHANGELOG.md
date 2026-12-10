@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.2.3
+
+- Screenshots and Snapmatic photos are no longer pure white. The mod copied the game window
+  through GDI, which on a flip-model swap chain (the usual way games present now, and what some
+  runtimes always use) gives an empty, white surface. It now copies what is on screen at the
+  window's place, falls back to PrintWindow and then to the old way, and skips any result that is
+  one flat colour. Screenshot Mod and 0.2.0-0.2.2 used the same old copy. The log names the way
+  that worked once per session (`photo-screenshot: capturing with ...`).
+- Menu titles and rows fit on screen: the main title is "Photo/Screenshot" (no version number),
+  "Screenshots" for the settings page, "Auto-Send to Partner" and "Send Post #N".
+
 ## v0.2.2
 
 - The new default keys now work in the first game after the update. 0.2.1 moved a key still on

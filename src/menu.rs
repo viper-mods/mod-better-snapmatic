@@ -9,7 +9,7 @@ use viper::menu::{Event, Input, Menu, MenuHandler, Page, Row};
 use viper::{Game, Result};
 
 use crate::feed::{PostKind, ProfileId, SnapmaticPost, CONTACTS};
-use crate::{apply_frame, part_off, play_sound, screenshot, settings, Shared, MOD_VERSION};
+use crate::{apply_frame, part_off, play_sound, screenshot, settings, Shared};
 
 // Pages.
 const PAGE_MAIN: u32 = 0;
@@ -84,7 +84,7 @@ impl PhotoMenu {
 
         Page::new(
             PAGE_MAIN,
-            format!("Photo & Screenshot v{MOD_VERSION}"),
+            "Photo/Screenshot",
             vec![
                 Row::toggle("Screenshots", s.screenshots)
                     .detail(st.keys.shot())
@@ -127,7 +127,7 @@ impl PhotoMenu {
         };
         Page::new(
             PAGE_SHOT_SETTINGS,
-            "Screenshot Settings",
+            "Screenshots",
             vec![
                 Row::action("Image Format")
                     .detail(s.format.label())
@@ -167,7 +167,7 @@ impl PhotoMenu {
                 Row::submenu("Browse @lucia_caminos")
                     .detail(format!("{} posts", snap.feed.stats_for_profile(ProfileId::Lucia).total_posts()))
                     .description("Lucia's photos, Reels, likes and reactions."),
-                Row::toggle("Auto-Send New Posts to Partner", snap.auto_send_partner)
+                Row::toggle("Auto-Send to Partner", snap.auto_send_partner)
                     .description("Send every new post or Reel to Lucia/Jason automatically."),
                 Row::action("Reel Max Length")
                     .detail(format!("{}s", snap.reel_max_secs()))
@@ -218,7 +218,7 @@ impl PhotoMenu {
                     .description(format!("Send Snapmatic #{post_id} to {contact}."))
             })
             .collect();
-        Page::new(PAGE_SEND_CONTACT, format!("Send Post #{post_id} to Contact"), rows)
+        Page::new(PAGE_SEND_CONTACT, format!("Send Post #{post_id}"), rows)
     }
 
     fn profile_page(&self, profile: ProfileId) -> Page {

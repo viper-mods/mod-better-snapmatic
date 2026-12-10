@@ -121,6 +121,12 @@ pub struct SystemTime {
     pub milliseconds: u16,
 }
 
+/// True when every BGRA pixel has the same colour (a blank surface, not a game frame).
+pub fn uniform(bgra: &[u8]) -> bool {
+    let Some(first) = bgra.get(..3) else { return true };
+    bgra.chunks_exact(4).all(|p| &p[..3] == first)
+}
+
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
 mod imp {
     use super::*;
@@ -264,7 +270,18 @@ mod imp {
         bmi_colors: [u32; 1],
     }
 
+    #[repr(C)]
+    #[derive(Default)]
+    struct Point {
+        x: i32,
+        y: i32,
+    }
+
     type Handle = *mut c_void;
+
+    /// `PW_CLIENTONLY | PW_RENDERFULLCONTENT`: the client area as DWM composes it, which also
+    /// works for flip-model swap chains (GDI's copy of such a window is blank, often white).
+    const PW_CLIENT_FULL_CONTENT: u32 = 3;
 
     struct CaptureProcs {
         get_foreground_window: unsafe extern "system" fn() -> Handle,
@@ -277,6 +294,8 @@ mod imp {
         select_object: unsafe extern "system" fn(Handle, Handle) -> Handle,
         delete_object: unsafe extern "system" fn(Handle) -> i32,
         bit_blt: unsafe extern "system" fn(Handle, i32, i32, i32, i32, Handle, i32, i32, u32) -> i32,
+        print_window: Option<unsafe extern "system" fn(Handle, Handle, u32) -> i32>,
+        client_to_screen: Option<unsafe extern "system" fn(Handle, *mut Point) -> i32>,
         get_di_bits: unsafe extern "system" fn(Handle, Handle, u32, u32, *mut c_void, *mut BitmapInfo, u32) -> i32,
     }
 
@@ -309,6 +328,8 @@ mod imp {
             select_object: export(gdi32, "SelectObject")?,
             delete_object: export(gdi32, "DeleteObject")?,
             bit_blt: export(gdi32, "BitBlt")?,
+            print_window: export(user32, "PrintWindow"),
+            client_to_screen: export(user32, "ClientToScreen"),
             get_di_bits: export(gdi32, "GetDIBits")?,
         })
     }
@@ -329,8 +350,113 @@ mod imp {
         }
     }
 
+    /// How a capture got its pixels (shown in the log).
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    enum Method {
+        PrintWindow,
+        ScreenBlt,
+        WindowBlt,
+    }
+
+    impl Method {
+        fn name(self) -> &'static str {
+            match self {
+                Method::PrintWindow => "PrintWindow (full content)",
+                Method::ScreenBlt => "screen BitBlt",
+                Method::WindowBlt => "window BitBlt",
+            }
+        }
+    }
+
+    struct LastMethod(core::cell::UnsafeCell<Option<Method>>);
+    // SAFETY: VIper calls the mod's callbacks on one thread.
+    unsafe impl Sync for LastMethod {}
+    static LAST_METHOD: LastMethod = LastMethod(core::cell::UnsafeCell::new(None));
+
+    /// One capture of `hwnd`'s client area (`width` x `height`) with `method`, as top-down BGRA.
+    unsafe fn grab(c: &CaptureProcs, hwnd: Handle, width: i32, height: i32, method: Method) -> Option<Vec<u8>> {
+        // The screen DC for a screen copy (what DWM shows), else the window's own DC.
+        let src_wnd = if method == Method::ScreenBlt { core::ptr::null_mut() } else { hwnd };
+        let mut origin = Point::default();
+        if method == Method::ScreenBlt && (c.client_to_screen?)(hwnd, &mut origin) == 0 {
+            return None;
+        }
+        let src_dc = (c.get_dc)(src_wnd);
+        if src_dc.is_null() {
+            return None;
+        }
+        let mem_dc = (c.create_compatible_dc)(src_dc);
+        if mem_dc.is_null() {
+            let _ = (c.release_dc)(src_wnd, src_dc);
+            return None;
+        }
+        let bmp = (c.create_compatible_bitmap)(src_dc, width, height);
+        if bmp.is_null() {
+            let _ = (c.delete_dc)(mem_dc);
+            let _ = (c.release_dc)(src_wnd, src_dc);
+            return None;
+        }
+        let old_obj = (c.select_object)(mem_dc, bmp);
+        let copied = match method {
+            Method::PrintWindow => c.print_window.is_some_and(|pw| pw(hwnd, mem_dc, PW_CLIENT_FULL_CONTENT) != 0),
+            Method::ScreenBlt => (c.bit_blt)(mem_dc, 0, 0, width, height, src_dc, origin.x, origin.y, SRCCOPY) != 0,
+            Method::WindowBlt => (c.bit_blt)(mem_dc, 0, 0, width, height, src_dc, 0, 0, SRCCOPY) != 0,
+        };
+        let mut pixels: Option<Vec<u8>> = None;
+        if copied {
+            if !old_obj.is_null() {
+                // GetDIBits wants the bitmap deselected.
+                let _ = (c.select_object)(mem_dc, old_obj);
+            }
+            if let Some(len) = (width as usize).checked_mul(height as usize).and_then(|n| n.checked_mul(4)) {
+                let mut buf = vec![0u8; len];
+                let mut bmi = BitmapInfo {
+                    bmi_header: BitmapInfoHeader {
+                        bi_size: core::mem::size_of::<BitmapInfoHeader>() as u32,
+                        bi_width: width,
+                        bi_height: -height, // top-down
+                        bi_planes: 1,
+                        bi_bit_count: 32,
+                        bi_compression: 0,
+                        bi_size_image: 0,
+                        bi_x_pels_per_meter: 0,
+                        bi_y_pels_per_meter: 0,
+                        bi_clr_used: 0,
+                        bi_clr_important: 0,
+                    },
+                    bmi_colors: [0],
+                };
+                let lines = (c.get_di_bits)(
+                    mem_dc,
+                    bmp,
+                    0,
+                    height as u32,
+                    buf.as_mut_ptr() as *mut c_void,
+                    &mut bmi,
+                    DIB_RGB_COLORS,
+                );
+                if lines > 0 {
+                    pixels = Some(buf);
+                }
+            }
+        } else if !old_obj.is_null() {
+            let _ = (c.select_object)(mem_dc, old_obj);
+        }
+        let _ = (c.delete_object)(bmp);
+        let _ = (c.delete_dc)(mem_dc);
+        let _ = (c.release_dc)(src_wnd, src_dc);
+        pixels
+    }
+
     /// The foreground window's client area at full resolution, as top-down 32-bit BGRA.
     /// `None` if the window is minimized or capture is blocked (e.g. exclusive fullscreen).
+    ///
+    /// Tries a copy of the screen at the window's position first (what DWM shows; no window
+    /// messages, so it can't stall on the game's window thread), then PrintWindow with full
+    /// content (works while covered), then the window's own GDI surface, which is what 0.2.0 and
+    /// Screenshot Mod used and is blank (white) for a flip-model swap chain. A result
+    /// that is one flat colour is treated as blank and the next way is tried; if all are flat, the
+    /// last image is kept (a black loading screen is a real frame).
     pub fn capture_window_bgra() -> Option<(u32, u32, Vec<u8>)> {
         let c = procs()?;
         // SAFETY: plain GDI calls on handles we own; every handle is released on all paths.
@@ -348,65 +474,39 @@ mod imp {
             if width <= 0 || height <= 0 || width > 7680 || height > 4320 {
                 return None;
             }
-            let win_dc = (c.get_dc)(hwnd);
-            if win_dc.is_null() {
-                return None;
-            }
-            let mem_dc = (c.create_compatible_dc)(win_dc);
-            if mem_dc.is_null() {
-                let _ = (c.release_dc)(hwnd, win_dc);
-                return None;
-            }
-            let bmp = (c.create_compatible_bitmap)(win_dc, width, height);
-            if bmp.is_null() {
-                let _ = (c.delete_dc)(mem_dc);
-                let _ = (c.release_dc)(hwnd, win_dc);
-                return None;
-            }
-            let old_obj = (c.select_object)(mem_dc, bmp);
-            let blt_ok = (c.bit_blt)(mem_dc, 0, 0, width, height, win_dc, 0, 0, SRCCOPY) != 0;
-
-            let mut pixels: Option<Vec<u8>> = None;
-            if blt_ok {
-                if let Some(len) = (width as usize).checked_mul(height as usize).and_then(|n| n.checked_mul(4)) {
-                    let mut buf = vec![0u8; len];
-                    let mut bmi = BitmapInfo {
-                        bmi_header: BitmapInfoHeader {
-                            bi_size: core::mem::size_of::<BitmapInfoHeader>() as u32,
-                            bi_width: width,
-                            bi_height: -height, // top-down
-                            bi_planes: 1,
-                            bi_bit_count: 32,
-                            bi_compression: 0,
-                            bi_size_image: 0,
-                            bi_x_pels_per_meter: 0,
-                            bi_y_pels_per_meter: 0,
-                            bi_clr_used: 0,
-                            bi_clr_important: 0,
-                        },
-                        bmi_colors: [0],
-                    };
-                    let lines = (c.get_di_bits)(
-                        mem_dc,
-                        bmp,
-                        0,
-                        height as u32,
-                        buf.as_mut_ptr() as *mut c_void,
-                        &mut bmi,
-                        DIB_RGB_COLORS,
+            let mut fallback: Option<(Method, Vec<u8>)> = None;
+            let mut chosen: Option<(Method, Vec<u8>)> = None;
+            for method in [Method::ScreenBlt, Method::PrintWindow, Method::WindowBlt] {
+                let Some(buf) = grab(c, hwnd, width, height, method) else {
+                    continue;
+                };
+                if uniform(&buf) {
+                    viper::log!(
+                        "photo-screenshot: {} gave one flat colour (BGR {},{},{}), trying the next way",
+                        method.name(),
+                        buf[0],
+                        buf[1],
+                        buf[2]
                     );
-                    if lines > 0 {
-                        pixels = Some(buf);
-                    }
+                    fallback = Some((method, buf));
+                    continue;
                 }
+                chosen = Some((method, buf));
+                break;
             }
-            if !old_obj.is_null() {
-                let _ = (c.select_object)(mem_dc, old_obj);
+            let (method, buf) = chosen.or(fallback)?;
+            let last = &mut *LAST_METHOD.0.get();
+            if *last != Some(method) {
+                *last = Some(method);
+                viper::log!(
+                    "photo-screenshot: capturing with {} ({width}x{height}, first pixel BGR {},{},{})",
+                    method.name(),
+                    buf[0],
+                    buf[1],
+                    buf[2]
+                );
             }
-            let _ = (c.delete_object)(bmp);
-            let _ = (c.delete_dc)(mem_dc);
-            let _ = (c.release_dc)(hwnd, win_dc);
-            pixels.map(|buf| (width as u32, height as u32, buf))
+            Some((width as u32, height as u32, buf))
         }
     }
 }
