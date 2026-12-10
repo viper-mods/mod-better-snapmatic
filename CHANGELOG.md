@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.5
+
+- Snap Photo's default key is now **X** (0.2.4 put it on Num /, which the Local Music Player mod
+  uses to play / pause). If your Snap Photo key is still Num / or Alt+K as an earlier version wrote
+  it, it moves to X once, in the same game; a key you set yourself stays. Neither Keyboard and
+  Mouse Settings nor another store mod uses X.
+
 ## v0.2.4
 
 - Built on VIper framework 9d713180: menu text that is too long now shrinks, then ends in "…".

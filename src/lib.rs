@@ -2,7 +2,7 @@
 //!
 //! - **Screenshots** (`take_screenshot`, `Pause`): the game window at full resolution as PNG or BMP,
 //!   saved with a timestamped name to a folder set on the launcher's setup page.
-//! - **Snapmatic** (`snap_photo` `NumpadDivide`, `record_reel` `NumpadMultiply`): photos and short Reels posted to
+//! - **Snapmatic** (`snap_photo` `X`, `record_reel` `NumpadMultiply`): photos and short Reels posted to
 //!   Jason's or Lucia's profile, sent to contacts for reactions, browsed in the menu and in
 //!   `mods\viper-snapmatic\gallery.html`.
 //! - **Clean frame** (`clean_frame`, `NumpadDecimal`): turns off depth of field and/or the vignette.
@@ -189,7 +189,7 @@ fn register(m: &mut Mod) {
     });
 
     let a = app.clone();
-    action_now(m, migrated.as_ref(), "snap_photo", Chord::new(Key::NumpadDivide), move |g| {
+    action_now(m, migrated.as_ref(), "snap_photo", Chord::new(Key::X), move |g| {
         let mut st = a.borrow_mut();
         if st.settings.snapmatic {
             st.snap.snap_photo(g);

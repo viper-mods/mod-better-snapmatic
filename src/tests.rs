@@ -270,7 +270,7 @@ fn fresh_config_gets_every_default() {
     assert!(problems.is_empty(), "{problems:?}");
     assert_eq!(Settings::from_config(&cfg), Settings::default());
     for (k, v) in [
-        ("snap_photo", "NumpadDivide"),
+        ("snap_photo", "X"),
         ("record_reel", "NumpadMultiply"),
         ("take_screenshot", "Pause"),
         ("clean_frame", "NumpadDecimal"),
@@ -343,7 +343,7 @@ fn new_hotkeys_avoid_keys_this_mod_already_uses() {
     assert_eq!(cfg.get("keys.menu"), Some("Pause, NumpadDecimal"));
     assert_eq!(cfg.get("keys.take_screenshot"), Some("none"));
     assert_eq!(cfg.get("keys.clean_frame"), Some("none"));
-    assert_eq!(cfg.get("keys.snap_photo"), Some("NumpadDivide"));
+    assert_eq!(cfg.get("keys.snap_photo"), Some("X"));
 
     // The old Screenshot Mod's key is not taken over when it collides either.
     let shot = "[keys]\ntake_screenshot = \"Pause\"\n";
@@ -366,12 +366,12 @@ fn keys_left_on_the_old_defaults_move_once() {
     let old = "[keys]\nmenu = \"F7\"\nsnap_photo = \"Alt+K\"\nrecord_reel = \"Alt+R\"\ntake_screenshot = \"F12\"\nclean_frame = \"F9\"\n";
     let text = migrate_and_seed(old, None, None).unwrap();
     let (cfg, _) = Config::parse(&text);
-    assert_eq!(cfg.get("keys.snap_photo"), Some("NumpadDivide"));
+    assert_eq!(cfg.get("keys.snap_photo"), Some("X"));
     assert_eq!(cfg.get("keys.record_reel"), Some("NumpadMultiply"));
     assert_eq!(cfg.get("keys.take_screenshot"), Some("Pause"));
     assert_eq!(cfg.get("keys.clean_frame"), Some("NumpadDecimal"));
     assert_eq!(cfg.get("keys.menu"), Some("F7"));
-    assert_eq!(cfg.get("mod.keys_version"), Some("3"));
+    assert_eq!(cfg.get("mod.keys_version"), Some("4"));
     assert!(migrate_and_seed(&text, None, None).is_none(), "second run changes nothing");
 
     // What 0.2.1-0.2.3 wrote (keys_version 2), including the fallbacks they used when the default
@@ -383,9 +383,17 @@ fn keys_left_on_the_old_defaults_move_once() {
         let (cfg, _) = Config::parse(&migrate_and_seed(&v2, None, None).unwrap());
         assert_eq!(cfg.get("keys.take_screenshot"), Some("Pause"), "{shot}");
         assert_eq!(cfg.get("keys.clean_frame"), Some("NumpadDecimal"), "{frame}");
-        assert_eq!(cfg.get("keys.snap_photo"), Some("NumpadDivide"));
-        assert_eq!(cfg.get("mod.keys_version"), Some("3"));
+        assert_eq!(cfg.get("keys.snap_photo"), Some("X"));
+        assert_eq!(cfg.get("mod.keys_version"), Some("4"));
     }
+
+    // What 0.2.4 wrote (keys_version 3): Snap Photo moves off NumpadDivide, the rest stays.
+    let v3 = "[keys]\nsnap_photo = \"NumpadDivide\"\nrecord_reel = \"NumpadMultiply\"\ntake_screenshot = \"Pause\"\nclean_frame = \"Ctrl+F9\"\n\n[mod]\nkeys_version = \"3\"\n";
+    let (cfg, _) = Config::parse(&migrate_and_seed(v3, None, None).unwrap());
+    assert_eq!(cfg.get("keys.snap_photo"), Some("X"));
+    assert_eq!(cfg.get("keys.record_reel"), Some("NumpadMultiply"));
+    assert_eq!(cfg.get("keys.clean_frame"), Some("Ctrl+F9"), "chosen after 0.2.4's move");
+    assert_eq!(cfg.get("mod.keys_version"), Some("4"));
 
     // Keys the player changed stay.
     let custom = "[keys]\ntake_screenshot = \"F11\"\nclean_frame = \"none\"\nsnap_photo = \"Ctrl+K\"\n";
@@ -399,7 +407,7 @@ fn keys_left_on_the_old_defaults_move_once() {
     let (cfg, _) = Config::parse(&migrate_and_seed(chosen, None, None).unwrap());
     assert_eq!(cfg.get("keys.take_screenshot"), Some("F12"));
     // And after this move, choosing an old default again is kept too.
-    let chosen = "[keys]\ntake_screenshot = \"Ctrl+F12\"\nsnap_photo = \"Alt+K\"\n\n[mod]\nkeys_version = \"3\"\n";
+    let chosen = "[keys]\ntake_screenshot = \"Ctrl+F12\"\nsnap_photo = \"Alt+K\"\n\n[mod]\nkeys_version = \"4\"\n";
     let (cfg, _) = Config::parse(&migrate_and_seed(chosen, None, None).unwrap());
     assert_eq!(cfg.get("keys.take_screenshot"), Some("Ctrl+F12"));
     assert_eq!(cfg.get("keys.snap_photo"), Some("Alt+K"));
@@ -443,7 +451,7 @@ fn a_0_2_0_config_gets_the_new_keys_in_the_same_start() {
     let plain = |k: viper_rt::keys::Key| vec![viper_rt::keys::Chord::new(k)];
     assert_eq!(moved("take_screenshot"), Some(plain(viper_rt::keys::Key::Pause)));
     assert_eq!(moved("clean_frame"), Some(plain(viper_rt::keys::Key::NumpadDecimal)));
-    assert_eq!(moved("snap_photo"), Some(plain(viper_rt::keys::Key::NumpadDivide)));
+    assert_eq!(moved("snap_photo"), Some(plain(viper_rt::keys::Key::X)));
     assert_eq!(moved("record_reel"), Some(plain(viper_rt::keys::Key::NumpadMultiply)));
     assert_eq!(moved("menu"), None, "the menu key stays");
 

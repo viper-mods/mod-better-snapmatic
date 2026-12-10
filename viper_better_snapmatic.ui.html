@@ -221,7 +221,7 @@
       <div class="toggle-row">
         <div class="toggle-copy">
           <strong>Snapmatic</strong>
-          <span>Photos (Num /) and Reels (Num *) posted to Jason's or Lucia's profile</span>
+          <span>Photos (X) and Reels (Num *) posted to Jason's or Lucia's profile</span>
         </div>
         <label class="switch">
           <input id="snapmatic" type="checkbox" checked />
@@ -317,7 +317,7 @@
         </div>
         <div class="field">
           <label for="snap_photo">Snap &amp; Post Photo</label>
-          <input id="snap_photo" type="text" class="mono" placeholder="NumpadDivide" />
+          <input id="snap_photo" type="text" class="mono" placeholder="X" />
         </div>
         <div class="field">
           <label for="record_reel">Record Reel</label>
@@ -332,7 +332,7 @@
           <input id="menu" type="text" class="mono" placeholder="Auto-assigned by the launcher" />
         </div>
       </div>
-      <div class="hint" style="margin-top: 8px;">Examples: Pause, NumpadDivide, Numpad7, Insert, none. F1 is reserved by the emulator.</div>
+      <div class="hint" style="margin-top: 8px;">Examples: Pause, X, Numpad7, Insert, none. F1 is reserved by the emulator.</div>
     </details>
 
     <div class="footer">
@@ -356,7 +356,7 @@
     toast_notifications: true,
     frame_mode: "both",
   };
-  const KEYS = { take_screenshot: "Pause", snap_photo: "NumpadDivide", record_reel: "NumpadMultiply", clean_frame: "NumpadDecimal" };
+  const KEYS = { take_screenshot: "Pause", snap_photo: "X", record_reel: "NumpadMultiply", clean_frame: "NumpadDecimal" };
   // Input id for each hotkey (the Clean frame switch already uses the id "clean_frame").
   const KEY_INPUT = { take_screenshot: "take_screenshot", snap_photo: "snap_photo", record_reel: "record_reel", clean_frame: "clean_frame_key" };
   const IDLE = "Changes apply the next time you launch GTA VI";

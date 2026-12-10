@@ -4,7 +4,7 @@ One mod for taking pictures in GTA VI, in three parts that can each be switched 
 
 - **Screenshots**: full-resolution PNG or BMP of the game window, saved with a timestamped name
   to a folder you choose (Pause).
-- **Snapmatic**: photos (Num /) and short Reels (Num *) posted to Jason's or Lucia's profile, sent
+- **Snapmatic**: photos (X) and short Reels (Num *) posted to Jason's or Lucia's profile, sent
   to contacts for reactions, browsed in the menu and in `mods\viper-snapmatic\gallery.html`.
 - **Clean frame**: turns off depth of field and/or the vignette (Num .).
 

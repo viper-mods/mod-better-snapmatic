@@ -3,7 +3,7 @@
 //!
 //! ```toml
 //! [keys]
-//! snap_photo = "NumpadDivide"
+//! snap_photo = "X"
 //! record_reel = "NumpadMultiply"
 //! take_screenshot = "Pause"
 //! clean_frame = "NumpadDecimal"
@@ -58,7 +58,8 @@ pub struct Hotkey {
 // Alt = switch shoulder), and no bare F5-F12 (the launcher hands them out as mods' menu keys).
 pub const KEY_SNAP_PHOTO: Hotkey = Hotkey {
     action: "snap_photo",
-    default: "NumpadDivide",
+    // Not NumpadDivide (0.2.4): the Local Music Player mod plays / pauses on it.
+    default: "X",
     fallbacks: &[],
 };
 pub const KEY_RECORD_REEL: Hotkey = Hotkey {
@@ -78,19 +79,19 @@ pub const KEY_CLEAN_FRAME: Hotkey = Hotkey {
 };
 
 /// Earlier versions wrote their defaults (0.2.0 also the merged mods' defaults it carried over,
-/// and 0.2.0-0.2.3 a fallback when the default was taken) into the config, where they look like
+/// 0.2.0-0.2.3 a fallback when the default was taken, 0.2.4 Snap Photo on NumpadDivide) into the config, where they look like
 /// the player's own. A key still on one of these moves to today's default once: each row applies
 /// while `[mod] keys_version` is below its version (F12 / F9 were moved by 0.2.1 already, so after
 /// that they are the player's choice).
 const OLD_DEFAULTS: [(&str, u32, &[&str]); 6] = [
-    ("snap_photo", 3, &["Alt+K"]),
+    ("snap_photo", 4, &["Alt+K", "NumpadDivide"]),
     ("record_reel", 3, &["Alt+R"]),
     ("take_screenshot", 2, &["F12"]),
     ("take_screenshot", 3, &["Ctrl+F12", "Alt+F12", "Ctrl+Shift+F12"]),
     ("clean_frame", 2, &["F9"]),
     ("clean_frame", 3, &["Ctrl+F9", "Alt+F9", "Ctrl+Shift+F9"]),
 ];
-const KEYS_VERSION: u32 = 3;
+const KEYS_VERSION: u32 = 4;
 pub const HOTKEYS: [&Hotkey; 4] = [&KEY_SNAP_PHOTO, &KEY_RECORD_REEL, &KEY_SCREENSHOT, &KEY_CLEAN_FRAME];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
