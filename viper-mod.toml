@@ -1,7 +1,8 @@
 # What the VIper marketplace needs to know about this mod. The version is the one in Cargo.toml.
 id = "better-snapmatic"
 dll = "viper_better_snapmatic.dll"
-name = "Better Snapmatic (Posts, Reels & Profiles)"
-description = "Snap photos (Alt+K) and record short Reels (Alt+R), post them to Jason's or Lucia's Snapmatic profile, send them to contacts for reactions, and view them in a browser gallery."
+name = "Photo & Screenshot"
+description = "Full-resolution PNG/BMP screenshots to a folder you choose (F12), Snapmatic photos (Alt+K) and Reels (Alt+R) posted to Jason's or Lucia's profile with contact reactions and a browser gallery, and a clean frame without depth of field or vignette (F9). Each part has its own on/off switch."
 license = "GPL-3.0-or-later"
 abi = 2
+ui = "viper_better_snapmatic.ui.html"

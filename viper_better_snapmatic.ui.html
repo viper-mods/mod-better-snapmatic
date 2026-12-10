@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Photo &amp; Screenshot Settings</title>
+<style>
+  :root {
+    --surface: rgba(255, 255, 255, 0.04);
+    --surface-hi: rgba(255, 255, 255, 0.08);
+    --border: rgba(255, 255, 255, 0.09);
+    --border-hi: rgba(255, 255, 255, 0.18);
+    --text: #f4f6fb;
+    --text-dim: #9aa4bf;
+    --text-muted: #687391;
+    --pink: #ff3e8a;
+    --amber: #ff9a44;
+    --cyan: #22d3ee;
+    --green: #34d399;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: transparent;
+    color: var(--text);
+    font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-size: 13px;
+    line-height: 1.45;
+    padding: 2px;
+  }
+  .stack { display: flex; flex-direction: column; gap: 12px; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 13px 14px;
+  }
+  .section-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--cyan);
+    margin-bottom: 10px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field.full { grid-column: 1 / -1; }
+  .field label {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-dim);
+  }
+  .hint {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+  input[type="text"], select {
+    width: 100%;
+    background: rgba(10, 12, 19, 0.85);
+    border: 1px solid var(--border-hi);
+    border-radius: 8px;
+    color: var(--text);
+    padding: 7px 9px;
+    font-size: 12.5px;
+    font-family: inherit;
+    outline: none;
+    transition: border-color 0.15s ease;
+  }
+  input:focus, select:focus { border-color: var(--pink); }
+  .mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 4px;
+  }
+  .chip {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--text-dim);
+    padding: 3px 9px;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  }
+  .chip:hover {
+    background: var(--surface-hi);
+    border-color: var(--border-hi);
+    color: var(--text);
+  }
+  .preview {
+    margin-top: 10px;
+    padding: 9px 11px;
+    border-radius: 9px;
+    background: rgba(34, 211, 238, 0.08);
+    border: 1px solid rgba(34, 211, 238, 0.22);
+    font-size: 11.5px;
+    color: var(--text-dim);
+    overflow-wrap: anywhere;
+  }
+  .preview strong {
+    display: block;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--cyan);
+    margin-bottom: 3px;
+  }
+  .preview code {
+    color: var(--text);
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    font-size: 12px;
+  }
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 2px;
+  }
+  .toggle-row + .toggle-row { margin-top: 11px; }
+  .toggle-copy strong { display: block; font-size: 12.5px; font-weight: 600; }
+  .toggle-copy span { font-size: 11.5px; color: var(--text-dim); }
+  .switch { position: relative; display: inline-flex; align-items: center; cursor: pointer; flex-shrink: 0; }
+  .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .track {
+    width: 38px; height: 21px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid var(--border-hi);
+    position: relative;
+    transition: background 0.18s ease;
+  }
+  .thumb {
+    position: absolute; top: 2px; left: 2px;
+    width: 15px; height: 15px; border-radius: 50%;
+    background: #fff;
+    transition: transform 0.18s ease;
+  }
+  .switch input:checked + .track {
+    background: linear-gradient(135deg, var(--pink), var(--amber));
+    border-color: transparent;
+  }
+  .switch input:checked + .track .thumb { transform: translateX(17px); }
+  details {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 10px 14px;
+  }
+  summary {
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-dim);
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; color: var(--cyan); font-size: 15px; }
+  details[open] summary::after { content: "−"; }
+  details[open] summary { margin-bottom: 10px; color: var(--text); }
+  .footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 2px;
+  }
+  .status { font-size: 12px; color: var(--text-muted); }
+  .status.ok { color: var(--green); }
+  .status.bad { color: var(--pink); }
+  .actions { display: flex; gap: 8px; }
+  button {
+    border: none;
+    border-radius: 8px;
+    padding: 7px 14px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: opacity 0.15s ease, transform 0.1s ease;
+  }
+  button:active { transform: translateY(1px); }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--pink), var(--amber));
+    color: #fff;
+  }
+  .btn-ghost {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-hi);
+    color: var(--text-dim);
+  }
+  .btn-ghost:hover { color: var(--text); background: rgba(255, 255, 255, 0.1); }
+  .part-off { opacity: 0.45; pointer-events: none; }
+  .note { font-size: 11.5px; color: var(--text-dim); }
+</style>
+</head>
+<body>
+  <div class="stack">
+    <div class="card">
+      <div class="section-title">Parts</div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>Screenshots</strong>
+          <span>Full-resolution PNG/BMP screenshots on a hotkey (default F12)</span>
+        </div>
+        <label class="switch">
+          <input id="screenshots" type="checkbox" checked />
+          <span class="track"><span class="thumb"></span></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>Snapmatic</strong>
+          <span>Photos (Alt+K) and Reels (Alt+R) posted to Jason's or Lucia's profile</span>
+        </div>
+        <label class="switch">
+          <input id="snapmatic" type="checkbox" checked />
+          <span class="track"><span class="thumb"></span></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>Clean Frame</strong>
+          <span>Turn off depth of field and/or the vignette (toggle in game with F9)</span>
+        </div>
+        <label class="switch">
+          <input id="clean_frame" type="checkbox" />
+          <span class="track"><span class="thumb"></span></span>
+        </label>
+      </div>
+    </div>
+
+    <div class="card" id="shotCard">
+      <div class="section-title">Screenshots</div>
+      <div class="grid">
+        <div class="field full">
+          <label for="output_dir">Destination Folder</label>
+          <input id="output_dir" type="text" class="mono" placeholder="%USERPROFILE%\Pictures\GTA_Screenshots" />
+          <div class="hint">Windows variables (%USERPROFILE%, %LOCALAPPDATA%) or any absolute path. Missing folders are created.</div>
+          <div class="chips">
+            <button type="button" class="chip" data-dir="%USERPROFILE%\Pictures\GTA_Screenshots">Pictures\GTA_Screenshots</button>
+            <button type="button" class="chip" data-dir="%USERPROFILE%\Desktop\GTA_Screenshots">Desktop\GTA_Screenshots</button>
+            <button type="button" class="chip" data-dir="%USERPROFILE%\Documents\GTA_Screenshots">Documents\GTA_Screenshots</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="format">Image Format</label>
+          <select id="format">
+            <option value="png">PNG (lossless, recommended)</option>
+            <option value="bmp">BMP (24-bit uncompressed)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="prefix">Filename Prefix</label>
+          <input id="prefix" type="text" class="mono" maxlength="32" placeholder="GTA6_" />
+        </div>
+      </div>
+      <div class="preview">
+        <strong>Saved File Preview</strong>
+        <code id="previewPath">%USERPROFILE%\Pictures\GTA_Screenshots\GTA6_20261208_221500_001.png</code>
+      </div>
+      <div class="toggle-row" style="margin-top: 12px;">
+        <div class="toggle-copy">
+          <strong>Shutter Sound</strong>
+          <span>Play a confirmation sound when a screenshot is saved</span>
+        </div>
+        <label class="switch">
+          <input id="shutter_sound" type="checkbox" checked />
+          <span class="track"><span class="thumb"></span></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>Saved Toast</strong>
+          <span>Show the saved file name and resolution on screen</span>
+        </div>
+        <label class="switch">
+          <input id="toast_notifications" type="checkbox" checked />
+          <span class="track"><span class="thumb"></span></span>
+        </label>
+      </div>
+    </div>
+
+    <div class="card" id="snapCard">
+      <div class="section-title">Snapmatic</div>
+      <div class="note">Posts, Reels and the gallery are saved in <span class="mono">mods\viper-snapmatic\</span> next to the game (open <span class="mono">gallery.html</span> in a browser). Auto-send, Reel length, caption style and the gallery switch are in the in-game menu.</div>
+    </div>
+
+    <div class="card" id="frameCard">
+      <div class="section-title">Clean Frame</div>
+      <div class="field">
+        <label for="frame_mode">Removes</label>
+        <select id="frame_mode">
+          <option value="both">Depth of field + vignette</option>
+          <option value="dof">Depth of field only</option>
+          <option value="vignette">Vignette only</option>
+        </select>
+      </div>
+    </div>
+
+    <details>
+      <summary>Hotkeys (also in the Key Bindings tab)</summary>
+      <div class="grid">
+        <div class="field">
+          <label for="take_screenshot">Take Screenshot</label>
+          <input id="take_screenshot" type="text" class="mono" placeholder="F12" />
+        </div>
+        <div class="field">
+          <label for="snap_photo">Snap &amp; Post Photo</label>
+          <input id="snap_photo" type="text" class="mono" placeholder="Alt+K" />
+        </div>
+        <div class="field">
+          <label for="record_reel">Record Reel</label>
+          <input id="record_reel" type="text" class="mono" placeholder="Alt+R" />
+        </div>
+        <div class="field">
+          <label for="clean_frame_key">Clean Frame On/Off</label>
+          <input id="clean_frame_key" type="text" class="mono" placeholder="F9" />
+        </div>
+        <div class="field">
+          <label for="menu">In-Game Menu</label>
+          <input id="menu" type="text" class="mono" placeholder="Auto-assigned by the launcher" />
+        </div>
+      </div>
+      <div class="hint" style="margin-top: 8px;">Examples: F12, Alt+F12, Ctrl+Shift+S, none. F1 is reserved by the emulator.</div>
+    </details>
+
+    <div class="footer">
+      <span id="status" class="status"></span>
+      <div class="actions">
+        <button type="button" class="btn-ghost" id="resetBtn">Reset Defaults</button>
+        <button type="button" class="btn-primary" id="saveBtn">Save</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const DEFAULTS = {
+    screenshots: true,
+    snapmatic: true,
+    clean_frame: false,
+    output_dir: "%USERPROFILE%\\Pictures\\GTA_Screenshots",
+    format: "png",
+    prefix: "GTA6_",
+    shutter_sound: true,
+    toast_notifications: true,
+    frame_mode: "both",
+  };
+  const KEYS = { take_screenshot: "F12", snap_photo: "Alt+K", record_reel: "Alt+R", clean_frame: "F9" };
+  // Input id for each hotkey (the Clean frame switch already uses the id "clean_frame").
+  const KEY_INPUT = { take_screenshot: "take_screenshot", snap_photo: "snap_photo", record_reel: "record_reel", clean_frame: "clean_frame_key" };
+  const IDLE = "Changes apply the next time you launch GTA VI";
+  const $ = (id) => document.getElementById(id);
+  let other = {};
+
+  function setStatus(text, cls) {
+    $("status").textContent = text;
+    $("status").className = "status " + (cls || "");
+  }
+
+  function sanitizePrefix(raw) {
+    const cleaned = String(raw || "").trim().replace(/[<>:"/\\|?*\x00-\x1f]/g, "").slice(0, 32);
+    return cleaned || DEFAULTS.prefix;
+  }
+
+  function updatePreview() {
+    const dir = ($("output_dir").value.trim() || DEFAULTS.output_dir).replace(/\//g, "\\").replace(/\\+$/, "");
+    const ext = $("format").value === "bmp" ? "bmp" : "png";
+    $("previewPath").textContent = dir + "\\" + sanitizePrefix($("prefix").value) + "20261208_221500_001." + ext;
+  }
+
+  function updateParts() {
+    $("shotCard").classList.toggle("part-off", !$("screenshots").checked);
+    $("snapCard").classList.toggle("part-off", !$("snapmatic").checked);
+    $("frameCard").classList.toggle("part-off", !$("clean_frame").checked);
+  }
+
+  function parseBool(v, fallback) {
+    if (v === undefined || v === null) return fallback;
+    if (typeof v === "boolean") return v;
+    const s = String(v).trim().toLowerCase();
+    if (s === "true" || s === "1" || s === "yes" || s === "on") return true;
+    if (s === "false" || s === "0" || s === "no" || s === "off") return false;
+    return fallback;
+  }
+
+  function frameModeOf(mod) {
+    const dof = parseBool(mod.disable_dof, true);
+    const vig = parseBool(mod.disable_vignette, true);
+    if (dof && !vig) return "dof";
+    if (vig && !dof) return "vignette";
+    return "both";
+  }
+
+  function applyConfig(parsed) {
+    other = parsed || {};
+    const keys = other.keys || {};
+    const mod = { ...(other.settings || {}), ...(other.mod || {}) };
+
+    for (const k of ["screenshots", "snapmatic", "clean_frame", "shutter_sound", "toast_notifications"]) {
+      $(k).checked = parseBool(mod[k], DEFAULTS[k]);
+    }
+    $("output_dir").value = mod.output_dir || DEFAULTS.output_dir;
+    $("format").value = String(mod.format || DEFAULTS.format).toLowerCase() === "bmp" ? "bmp" : "png";
+    $("prefix").value = mod.prefix || DEFAULTS.prefix;
+    $("frame_mode").value = frameModeOf(mod);
+    for (const [action, input] of Object.entries(KEY_INPUT)) $(input).value = keys[action] || KEYS[action];
+    $("menu").value = keys.menu || "";
+    updatePreview();
+    updateParts();
+  }
+
+  function collectConfig() {
+    const keys = { ...(other.keys || {}) };
+    const mod = { ...(other.mod || {}) };
+
+    for (const [action, input] of Object.entries(KEY_INPUT)) keys[action] = $(input).value.trim() || KEYS[action];
+    const menuKey = $("menu").value.trim();
+    if (menuKey) keys.menu = menuKey;
+    else delete keys.menu;
+
+    for (const k of ["screenshots", "snapmatic", "clean_frame", "shutter_sound", "toast_notifications"]) mod[k] = $(k).checked;
+    mod.output_dir = $("output_dir").value.trim() || DEFAULTS.output_dir;
+    mod.format = $("format").value === "bmp" ? "bmp" : "png";
+    mod.prefix = sanitizePrefix($("prefix").value);
+    const fm = $("frame_mode").value;
+    mod.disable_dof = fm !== "vignette";
+    mod.disable_vignette = fm !== "dof";
+
+    return { ...other, keys, mod };
+  }
+
+  document.querySelectorAll(".chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      $("output_dir").value = chip.dataset.dir;
+      updatePreview();
+      setStatus("Folder changed: press Save to apply");
+    });
+  });
+
+  $("output_dir").addEventListener("input", updatePreview);
+  $("format").addEventListener("change", updatePreview);
+  $("prefix").addEventListener("input", updatePreview);
+  for (const k of ["screenshots", "snapmatic", "clean_frame"]) $(k).addEventListener("change", updateParts);
+
+  $("saveBtn").addEventListener("click", () => {
+    const cfg = collectConfig();
+    for (const k of [...Object.keys(KEYS), "menu"]) {
+      if (cfg.keys[k] && /(^|\+)\s*F1$/i.test(cfg.keys[k])) {
+        return setStatus("F1 is reserved by the emulator; pick another key", "bad");
+      }
+    }
+    if (window.viperMod && typeof window.viperMod.saveParsed === "function") {
+      window.viperMod.saveParsed(cfg);
+    }
+    other = cfg;
+    setStatus("Saved!", "ok");
+    setTimeout(() => setStatus(IDLE), 2500);
+  });
+
+  $("resetBtn").addEventListener("click", () => {
+    applyConfig({ keys: other.keys ? { menu: other.keys.menu } : {}, mod: {} });
+    setStatus("Defaults restored: press Save to confirm");
+  });
+
+  applyConfig({});
+  setStatus(IDLE);
+
+  if (window.viperMod && typeof window.viperMod.onConfig === "function") {
+    window.viperMod.onConfig((_raw, parsed) => {
+      applyConfig(parsed || {});
+    });
+  }
+</script>
+</body>
+</html>

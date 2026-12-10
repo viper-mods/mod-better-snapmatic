@@ -1,16 +1,27 @@
-# Better Snapmatic
+# Photo & Screenshot
 
-Snap photos and record short Reels in GTA VI, post them to Jason's or Lucia's Snapmatic profile,
-send them to contacts for reactions, and view them in a browser gallery.
+One mod for taking pictures in GTA VI, in three parts that can each be switched off:
+
+- **Screenshots**: full-resolution PNG or BMP of the game window, saved with a timestamped name
+  to a folder you choose (F12).
+- **Snapmatic**: photos (Alt+K) and short Reels (Alt+R) posted to Jason's or Lucia's profile, sent
+  to contacts for reactions, browsed in the menu and in `mods\viper-snapmatic\gallery.html`.
+- **Clean frame**: turns off depth of field and/or the vignette (F9).
+
+Settings are in `mods\viper_better_snapmatic.toml`, edited by the launcher's setup page and Key
+Bindings tab; the in-game menu changes them too. This mod replaces Screenshot Mod and No DoF &
+Vignette and takes over their settings on first start.
 
 A [VIper](https://github.com/viper-community/viper) mod for GTA VI. Install it from the mod store
-in the VIper launcher.
+in the VIper launcher. (Its store id is still `better-snapmatic`, so existing installs update in
+place.)
 
 ## Building
 
 ```sh
 rustup target add x86_64-pc-windows-msvc
 cargo build --release --locked
+cargo test --lib --target aarch64-apple-darwin   # host tests (use your host's target)
 ```
 
 The DLL is `target/x86_64-pc-windows-msvc/release/viper_better_snapmatic.dll`.

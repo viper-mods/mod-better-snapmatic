@@ -134,12 +134,7 @@ pub enum CaptionStyle {
 }
 
 impl CaptionStyle {
-    pub const ALL: [Self; 4] = [
-        Self::AutoLocation,
-        Self::ViceVibes,
-        Self::BonnieAndClyde,
-        Self::Minimal,
-    ];
+    pub const ALL: [Self; 4] = [Self::AutoLocation, Self::ViceVibes, Self::BonnieAndClyde, Self::Minimal];
 
     pub fn from_index(idx: usize) -> Self {
         Self::ALL[idx % Self::ALL.len()]
@@ -169,15 +164,7 @@ impl CaptionStyle {
 }
 
 /// Generates a clean, GTA VI HUD-safe caption for a newly captured post.
-pub fn generate_caption(
-    style: CaptionStyle,
-    profile: ProfileId,
-    kind: PostKind,
-    x: f32,
-    y: f32,
-    hour: u32,
-    seed: u64,
-) -> String {
+pub fn generate_caption(style: CaptionStyle, profile: ProfileId, kind: PostKind, x: f32, y: f32, hour: u32, seed: u64) -> String {
     let time_tag = match hour {
         5..=11 => "Morning in",
         12..=16 => "Afternoon in",
@@ -246,9 +233,7 @@ fn approximate_leonida_area(x: f32, y: f32) -> &'static str {
 
 /// Computes a realistic starting like count (18–145) for a new post.
 pub fn initial_likes(post_id: u64, kind: PostKind, now_ms: u64) -> u32 {
-    let mix = post_id
-        .wrapping_mul(6364136223846793005)
-        .wrapping_add(now_ms ^ 0x9E37_79B9);
+    let mix = post_id.wrapping_mul(6364136223846793005).wrapping_add(now_ms ^ 0x9E37_79B9);
     let base = 18 + ((mix >> 16) % 95) as u32;
     match kind {
         PostKind::Photo => base,
@@ -284,9 +269,7 @@ pub struct SnapmaticPost {
 
 impl SnapmaticPost {
     pub fn has_reaction_from(&self, contact: &str) -> bool {
-        self.reactions
-            .iter()
-            .any(|r| r.contact.eq_ignore_ascii_case(contact))
+        self.reactions.iter().any(|r| r.contact.eq_ignore_ascii_case(contact))
     }
 
     pub fn add_reaction(&mut self, contact: &str, emoji: &str) -> bool {
@@ -386,11 +369,7 @@ impl SnapmaticFeed {
 
     /// Returns posts for `profile` ordered newest-first.
     pub fn posts_for_profile(&self, profile: ProfileId) -> Vec<&SnapmaticPost> {
-        self.posts
-            .iter()
-            .rev()
-            .filter(|p| p.profile == profile)
-            .collect()
+        self.posts.iter().rev().filter(|p| p.profile == profile).collect()
     }
 
     pub fn stats_for_profile(&self, profile: ProfileId) -> ProfileStats {
@@ -546,13 +525,7 @@ impl ReactionQueue {
     /// Deduplicates against both already-delivered reactions on the post and pending queue entries.
     /// Returns `Some(delay_ms)` if scheduled, or `None` if the post doesn't exist or already has
     /// a reaction/pending reaction from `contact`.
-    pub fn schedule(
-        &mut self,
-        feed: &SnapmaticFeed,
-        post_id: u64,
-        contact: &str,
-        now_ms: u64,
-    ) -> Option<u64> {
+    pub fn schedule(&mut self, feed: &SnapmaticFeed, post_id: u64, contact: &str, now_ms: u64) -> Option<u64> {
         let post = feed.find_post(post_id)?;
         if post.has_reaction_from(contact) {
             return None;
@@ -695,8 +668,7 @@ impl<'a> JsonParser<'a> {
                             if self.pos + 4 > self.bytes.len() {
                                 return None;
                             }
-                            let hex = core::str::from_utf8(&self.bytes[self.pos..self.pos + 4])
-                                .ok()?;
+                            let hex = core::str::from_utf8(&self.bytes[self.pos..self.pos + 4]).ok()?;
                             let code = u32::from_str_radix(hex, 16).ok()?;
                             self.pos += 4;
                             if let Some(ch) = char::from_u32(code) {

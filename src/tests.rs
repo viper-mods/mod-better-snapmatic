@@ -1,0 +1,365 @@
+//! Host unit tests: `cargo test --lib --target aarch64-apple-darwin` (or the host's own target).
+
+use alloc::string::{String, ToString};
+use alloc::vec;
+use alloc::vec::Vec;
+
+use viper_rt::config::Config;
+
+use crate::encode::{adler32, crc32_ieee, downscale_bgra, encode_bmp_24, encode_png_rgb};
+use crate::feed::{
+    ContactReaction, PostKind, ProfileId, ReactionQueue, SnapmaticFeed, SnapmaticPost, JASON_MODEL_HASH, LUCIA_MODEL_HASH,
+    REACTION_DELAY_MAX_MS, REACTION_DELAY_MIN_MS,
+};
+use crate::gallery::render_gallery_html;
+use crate::platform::{expand_env_vars, parent_dir, strip_viper_rt_dir, SystemTime};
+use crate::screenshot::file_name;
+use crate::settings::{key_label, migrate_and_seed, FrameMode, ImageFormat, Settings, DEFAULT_OUTPUT_DIR, KEY_CLEAN_FRAME, KEY_SCREENSHOT};
+
+fn sample_feed() -> SnapmaticFeed {
+    let mut feed = SnapmaticFeed::default();
+    feed.add_post(SnapmaticPost {
+        id: 1,
+        profile: ProfileId::Jason,
+        kind: PostKind::Photo,
+        media_files: vec!["media/snap_1.bmp".to_string()],
+        caption: "Golden hour in \"Vice Beach\" \\ sunset".to_string(),
+        clock: "18:45".to_string(),
+        x: 1420.5,
+        y: -210.25,
+        z: 12.0,
+        heading: 95.5,
+        likes: 42,
+        reactions: vec![ContactReaction {
+            contact: "Lucia".to_string(),
+            emoji: "<3".to_string(),
+        }],
+    });
+    feed.add_post(SnapmaticPost {
+        id: 2,
+        profile: ProfileId::Lucia,
+        kind: PostKind::Reel,
+        media_files: vec![
+            "media/reel_2_00.bmp".to_string(),
+            "media/reel_2_01.bmp".to_string(),
+            "media/reel_2_02.bmp".to_string(),
+        ],
+        caption: "Trust? <script>alert(1)</script>".to_string(),
+        clock: "22:10".to_string(),
+        x: 100.0,
+        y: 250.0,
+        z: 30.0,
+        heading: 180.0,
+        likes: 88,
+        reactions: vec![],
+    });
+    feed.add_post(SnapmaticPost {
+        id: 3,
+        profile: ProfileId::Jason,
+        kind: PostKind::Reel,
+        media_files: vec![],
+        caption: "Late night cruise".to_string(),
+        clock: "02:30".to_string(),
+        x: -50.0,
+        y: -1700.0,
+        z: 5.0,
+        heading: 45.0,
+        likes: 64,
+        reactions: vec![],
+    });
+    feed
+}
+
+fn read_u32_be(b: &[u8]) -> u32 {
+    u32::from_be_bytes([b[0], b[1], b[2], b[3]])
+}
+
+/// Unpacks a zlib stream made only of stored deflate blocks (what the PNG encoder writes).
+fn inflate_stored(zlib: &[u8]) -> Vec<u8> {
+    assert_eq!(zlib[0], 0x78);
+    assert_eq!((zlib[0] as u16 * 256 + zlib[1] as u16) % 31, 0);
+    let mut pos = 2usize;
+    let mut raw = Vec::new();
+    loop {
+        let hdr = zlib[pos];
+        assert_eq!((hdr >> 1) & 3, 0, "stored block expected");
+        let len = u16::from_le_bytes([zlib[pos + 1], zlib[pos + 2]]);
+        let nlen = u16::from_le_bytes([zlib[pos + 3], zlib[pos + 4]]);
+        assert_eq!(len, !nlen);
+        pos += 5;
+        raw.extend_from_slice(&zlib[pos..pos + len as usize]);
+        pos += len as usize;
+        if hdr & 1 == 1 {
+            break;
+        }
+    }
+    assert_eq!(pos, zlib.len() - 4, "bytes left before the Adler-32");
+    assert_eq!(read_u32_be(&zlib[pos..]), adler32(&raw));
+    raw
+}
+
+#[test]
+fn png_is_valid_and_lossless() {
+    let bgra: Vec<u8> = vec![
+        0, 0, 255, 255, 0, 255, 0, 255, 255, 0, 0, 255, // red, green, blue
+        255, 255, 255, 255, 30, 20, 10, 255, 0, 0, 0, 255, // white, (10,20,30), black
+    ];
+    let png = encode_png_rgb(3, 2, &bgra).unwrap();
+    assert_eq!(&png[0..8], &[137, 80, 78, 71, 13, 10, 26, 10]);
+    assert_eq!(read_u32_be(&png[8..12]), 13);
+    assert_eq!(&png[12..16], b"IHDR");
+    assert_eq!((read_u32_be(&png[16..20]), read_u32_be(&png[20..24])), (3, 2));
+    assert_eq!(&png[24..29], &[8, 2, 0, 0, 0]);
+    assert_eq!(read_u32_be(&png[29..33]), crc32_ieee(&png[12..29]));
+    let idat_len = read_u32_be(&png[33..37]) as usize;
+    assert_eq!(&png[37..41], b"IDAT");
+    assert_eq!(read_u32_be(&png[41 + idat_len..45 + idat_len]), crc32_ieee(&png[37..41 + idat_len]));
+    let raw = inflate_stored(&png[41..41 + idat_len]);
+    assert_eq!(raw, vec![0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 255, 255, 255, 10, 20, 30, 0, 0, 0]);
+    assert_eq!(&png[45 + idat_len..], &[0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xAE, 0x42, 0x60, 0x82]);
+    assert_eq!(crc32_ieee(b"IEND"), 0xAE42_6082);
+}
+
+#[test]
+fn png_spans_several_deflate_blocks() {
+    // 200x120: 120 * (1 + 600) = 72,120 raw bytes, more than one 65,535-byte block.
+    let (w, h) = (200u32, 120u32);
+    let mut bgra = vec![0u8; (w * h * 4) as usize];
+    for i in 0..(w * h) as usize {
+        bgra[i * 4] = i as u8;
+        bgra[i * 4 + 1] = (i >> 3) as u8;
+        bgra[i * 4 + 2] = (i >> 6) as u8;
+        bgra[i * 4 + 3] = 255;
+    }
+    let png = encode_png_rgb(w, h, &bgra).unwrap();
+    let idat_len = read_u32_be(&png[33..37]) as usize;
+    let raw = inflate_stored(&png[41..41 + idat_len]);
+    assert_eq!(raw.len(), h as usize * (1 + w as usize * 3));
+    let last = (w * h - 1) as usize;
+    assert_eq!(&raw[raw.len() - 3..], &[(last >> 6) as u8, (last >> 3) as u8, last as u8]);
+}
+
+#[test]
+fn bmp_has_headers_and_padded_bottom_up_rows() {
+    // 3x2: 9-byte rows padded to 12.
+    let bgra: Vec<u8> = vec![
+        0, 0, 255, 255, 0, 255, 0, 255, 255, 0, 0, 255, // top: red, green, blue
+        255, 255, 255, 255, 0, 0, 0, 255, 0, 255, 255, 255, // bottom: white, black, yellow
+    ];
+    let bmp = encode_bmp_24(3, 2, &bgra).unwrap();
+    assert_eq!(&bmp[0..2], b"BM");
+    assert_eq!(bmp.len(), 78);
+    assert_eq!(u32::from_le_bytes(bmp[2..6].try_into().unwrap()), 78);
+    assert_eq!(u32::from_le_bytes(bmp[10..14].try_into().unwrap()), 54);
+    assert_eq!(i32::from_le_bytes(bmp[18..22].try_into().unwrap()), 3);
+    assert_eq!(i32::from_le_bytes(bmp[22..26].try_into().unwrap()), 2);
+    assert_eq!(u16::from_le_bytes(bmp[28..30].try_into().unwrap()), 24);
+    assert_eq!(&bmp[54..66], &[255, 255, 255, 0, 0, 0, 0, 255, 255, 0, 0, 0]);
+    assert_eq!(&bmp[66..78], &[0, 0, 255, 0, 255, 0, 255, 0, 0, 0, 0, 0]);
+    assert!(encode_bmp_24(0, 2, &bgra).is_none());
+    assert!(encode_bmp_24(3, 2, &bgra[..10]).is_none());
+}
+
+#[test]
+fn downscale_keeps_aspect_ratio() {
+    let bgra = vec![0xAAu8; 16 * 8 * 4];
+    let (w, h, out) = downscale_bgra(16, 8, &bgra, 8).unwrap();
+    assert_eq!((w, h, out.len()), (8, 4, 8 * 4 * 4));
+    assert_eq!(downscale_bgra(16, 8, &bgra, 0).unwrap().0, 16);
+}
+
+#[test]
+fn feed_json_roundtrip() {
+    let original = sample_feed();
+    let parsed = SnapmaticFeed::from_json(&original.to_json()).unwrap();
+    assert_eq!(parsed.next_id, original.next_id);
+    assert_eq!(parsed.posts.len(), 3);
+    assert_eq!(parsed.posts[0].caption, original.posts[0].caption);
+    assert_eq!(parsed.posts[0].reactions[0].contact, "Lucia");
+    assert_eq!(parsed.posts[1].kind, PostKind::Reel);
+    assert_eq!(parsed.posts[1].media_files.len(), 3);
+    assert_eq!(parsed.posts[1].profile, ProfileId::Lucia);
+}
+
+#[test]
+fn protagonist_detection_and_profiles() {
+    assert_eq!(ProfileId::from_model_hash(JASON_MODEL_HASH), ProfileId::Jason);
+    assert_eq!(ProfileId::from_model_hash(LUCIA_MODEL_HASH), ProfileId::Lucia);
+    assert_eq!(ProfileId::from_model_hash(0x1234_5678), ProfileId::LeonidaLocal);
+    let feed = sample_feed();
+    let jason: Vec<u64> = feed.posts_for_profile(ProfileId::Jason).iter().map(|p| p.id).collect();
+    assert_eq!(jason, vec![3, 1]);
+    let stats = feed.stats_for_profile(ProfileId::Jason);
+    assert_eq!(
+        (stats.photo_count, stats.reel_count, stats.total_likes, stats.total_reactions),
+        (1, 1, 106, 1)
+    );
+}
+
+#[test]
+fn contact_reactions_are_delayed_and_deduplicated() {
+    let mut feed = sample_feed();
+    let mut queue = ReactionQueue::default();
+    assert!(queue.schedule(&feed, 1, "Lucia", 10_000).is_none());
+    let delay = queue.schedule(&feed, 2, "Jason", 10_000).unwrap();
+    assert!((REACTION_DELAY_MIN_MS..=REACTION_DELAY_MAX_MS).contains(&delay));
+    assert!(queue.schedule(&feed, 2, "Jason", 10_500).is_none());
+    assert!(queue.process_due(&mut feed, 12_000).is_empty());
+    let delivered = queue.process_due(&mut feed, 10_000 + delay);
+    assert_eq!(delivered.len(), 1);
+    assert_eq!(delivered[0].toast_text(), "Jason reacted <3 to your Reel!");
+    assert_eq!(feed.find_post(2).unwrap().likes, 89);
+    assert!(queue.schedule(&feed, 2, "Jason", 20_000).is_none());
+}
+
+#[test]
+fn gallery_html_lists_media_and_escapes() {
+    let html = render_gallery_html(&sample_feed());
+    assert!(html.contains("@jason_duval") && html.contains("@lucia_caminos"));
+    assert!(html.contains("media/reel_2_00.bmp|media/reel_2_01.bmp|media/reel_2_02.bmp"));
+    assert!(!html.contains("<script>alert(1)</script>"));
+    assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+}
+
+#[test]
+fn paths() {
+    assert_eq!(strip_viper_rt_dir(r"D:\Games\GTA6\.viper-rt-abc123\"), r"D:\Games\GTA6");
+    assert_eq!(strip_viper_rt_dir(r"D:\Games\GTA6\"), r"D:\Games\GTA6");
+    assert_eq!(parent_dir(r"D:\Games\GTA6\.viper-rt-1\").as_deref(), Some(r"D:\Games\GTA6"));
+    assert_eq!(parent_dir(r"D:\GTA6").as_deref(), Some(r"D:\"));
+    let lookup = |name: &str| match name {
+        "USERPROFILE" => Some(String::from(r"C:\Home\Player")),
+        "LOCALAPPDATA" => Some(String::from(r"C:\Home\Player\AppData\Local")),
+        _ => None,
+    };
+    assert_eq!(
+        expand_env_vars(DEFAULT_OUTPUT_DIR, lookup),
+        r"C:\Home\Player\Pictures\GTA_Screenshots"
+    );
+    assert_eq!(
+        expand_env_vars("%LOCALAPPDATA%/GTA6/Shots/", lookup),
+        r"C:\Home\Player\AppData\Local\GTA6\Shots"
+    );
+    assert_eq!(expand_env_vars("%UNKNOWN%\\Shots", lookup), r"%UNKNOWN%\Shots");
+}
+
+#[test]
+fn screenshot_file_names() {
+    let ts = SystemTime {
+        year: 2026,
+        month: 12,
+        day_of_week: 2,
+        day: 8,
+        hour: 22,
+        minute: 15,
+        second: 4,
+        milliseconds: 0,
+    };
+    assert_eq!(file_name("GTA6_", &ts, 1, "png"), "GTA6_20261208_221504_001.png");
+    assert_eq!(
+        file_name("Vice:City*Shots/", &ts, 42, "BMP"),
+        "ViceCityShots20261208_221504_042.bmp"
+    );
+    assert_eq!(file_name("  <>:*?  ", &ts, 7, "png"), "GTA6_20261208_221504_007.png");
+}
+
+#[test]
+fn fresh_config_gets_every_default() {
+    let text = migrate_and_seed("", None, None).unwrap();
+    let (cfg, problems) = Config::parse(&text);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(Settings::from_config(&cfg), Settings::default());
+    for (k, v) in [
+        ("snap_photo", "Alt+K"),
+        ("record_reel", "Alt+R"),
+        ("take_screenshot", "F12"),
+        ("clean_frame", "F9"),
+    ] {
+        assert_eq!(cfg.get(&format!("keys.{k}")), Some(v));
+    }
+    assert!(migrate_and_seed(&text, None, None).is_none(), "second run changes nothing");
+}
+
+#[test]
+fn existing_snapmatic_config_keeps_its_keys() {
+    let ours = "[keys]\nmenu = \"F7\"\nsnap_photo = \"Ctrl+K\"\n";
+    let (cfg, _) = Config::parse(&migrate_and_seed(ours, None, None).unwrap());
+    assert_eq!(cfg.get("keys.menu"), Some("F7"));
+    assert_eq!(cfg.get("keys.snap_photo"), Some("Ctrl+K"));
+    assert_eq!(cfg.get("keys.record_reel"), Some("Alt+R"));
+    assert_eq!(cfg.get("mod.clean_frame"), Some("false"));
+}
+
+#[test]
+fn screenshot_mod_settings_carry_over() {
+    let ours = "[keys]\nmenu = \"F6\"\n";
+    let shot = "[keys]\ntake_screenshot = \"Ctrl+F11\"\nmenu = \"F8\"\n\n[mod]\noutput_dir = \"D:\\\\Shots\"\nformat = \"bmp\"\nprefix = \"Pic_\"\nshutter_sound = false\ntoast_notifications = false\n";
+    let (cfg, _) = Config::parse(&migrate_and_seed(ours, Some(shot), None).unwrap());
+    let s = Settings::from_config(&cfg);
+    assert_eq!(s.output_dir, r"D:\Shots");
+    assert_eq!(s.format, ImageFormat::Bmp);
+    assert_eq!(s.prefix, "Pic_");
+    assert!(!s.shutter_sound && !s.toast_notifications);
+    assert!(s.screenshots && s.snapmatic && !s.clean_frame);
+    assert_eq!(key_label(&cfg, &KEY_SCREENSHOT), "Ctrl+F11");
+    assert_eq!(cfg.get("keys.menu"), Some("F6"), "our menu key stays");
+
+    // An old `[settings]` section is read too.
+    let legacy = "[settings]\nformat = \"bmp\"\nprefix = \"Old_\"\n";
+    let (cfg, _) = Config::parse(&migrate_and_seed("", Some(legacy), None).unwrap());
+    assert_eq!(cfg.get("mod.prefix"), Some("Old_"));
+}
+
+#[test]
+fn our_values_win_over_the_old_mods() {
+    let ours = "[mod]\nformat = \"png\"\n";
+    let shot = "[mod]\nformat = \"bmp\"\n";
+    let (cfg, _) = Config::parse(&migrate_and_seed(ours, Some(shot), None).unwrap());
+    assert_eq!(cfg.get("mod.format"), Some("png"));
+}
+
+#[test]
+fn no_dof_vignette_settings_carry_over() {
+    let frame = "[keys]\ntoggle = \"F10\"\n\n[mod]\ndisable_dof = true\ndisable_vignette = false\n";
+    let (cfg, _) = Config::parse(&migrate_and_seed("", None, Some(frame)).unwrap());
+    let s = Settings::from_config(&cfg);
+    assert!(s.clean_frame);
+    assert_eq!(s.frame_mode, FrameMode::DofOnly);
+    assert_eq!(key_label(&cfg, &KEY_CLEAN_FRAME), "F10");
+
+    // Both effects left on in the old mod: Clean frame starts off, removing both when turned on.
+    let both_kept = "[mod]\ndisable_dof = false\ndisable_vignette = false\n";
+    let (cfg, _) = Config::parse(&migrate_and_seed("", None, Some(both_kept)).unwrap());
+    let s = Settings::from_config(&cfg);
+    assert!(!s.clean_frame);
+    assert_eq!(s.frame_mode, FrameMode::Both);
+}
+
+#[test]
+fn new_hotkeys_avoid_keys_this_mod_already_uses() {
+    // An older install had its menu auto-assigned to F12 and F9.
+    let ours = "[keys]\nmenu = \"F12, F9\"\n";
+    let (cfg, _) = Config::parse(&migrate_and_seed(ours, None, None).unwrap());
+    assert_eq!(cfg.get("keys.menu"), Some("F12, F9"));
+    assert_eq!(cfg.get("keys.take_screenshot"), Some("Ctrl+F12"));
+    assert_eq!(cfg.get("keys.clean_frame"), Some("Ctrl+F9"));
+
+    // The old Screenshot Mod's key is not taken over when it collides either.
+    let shot = "[keys]\ntake_screenshot = \"F12\"\n";
+    let (cfg, _) = Config::parse(&migrate_and_seed(ours, Some(shot), None).unwrap());
+    assert_eq!(cfg.get("keys.take_screenshot"), Some("Ctrl+F12"));
+}
+
+#[test]
+fn settings_write_back_keeps_other_entries() {
+    let (mut cfg, _) = Config::parse("[keys]\nmenu = \"F7\"\n\n[mod]\nextra = \"1\"\n");
+    let mut s = Settings::default();
+    s.clean_frame = true;
+    s.frame_mode = FrameMode::VignetteOnly;
+    s.write_into(&mut cfg);
+    let (back, _) = Config::parse(&cfg.to_toml());
+    assert_eq!(back.get("keys.menu"), Some("F7"));
+    assert_eq!(back.get("mod.extra"), Some("1"));
+    assert_eq!(Settings::from_config(&back), s);
+    assert_eq!(back.get("mod.disable_dof"), Some("false"));
+}
