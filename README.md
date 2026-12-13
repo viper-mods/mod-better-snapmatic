@@ -38,3 +38,8 @@ Don't edit `.github/` or `CODEOWNERS`: they come from the VIper template.
 ## License
 
 GPL-3.0-or-later. See `LICENSE`.
+
+## Credits
+
+- **deidarazika** (`@davii02_`, [Discord](https://discord.com/users/734985859191013510)) — Better Snapmatic request
+- **Prince Sora** (`@princesora`, [Discord](https://discord.com/users/160186639761539072)) — Screenshot Mod request
