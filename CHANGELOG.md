@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.0
+
+- **Drone-Physics FreeCam:** smooth momentum/inertia flight alongside classic Direct FreeCam, configurable speed multiplier (`0.25x–4.0x`), acceleration, linear/angular damping, Shift turbo (`3x`) & Alt precision crawl (`0.25x`), Dutch roll tilt (`-90°..+90°` with quick `0°` reset), smooth FOV zoom (`15°..110°`), and organic multi-sine Handheld Camera Shake (`Off`, `Subtle`, `Documentary`, `Action`).
+- **Entity Follow / Orbit Lock:** lock the camera smoothly onto the player, current vehicle, or nearest ped/vehicle within 30 m with configurable Orbit Look-At / Chase Offset styles, distance, height, side offset, and velocity Look-At Lead.
+- **Keyframed Cinematic Dolly Tracks:** drop up to 12 camera keyframes (`position`, `pitch/yaw/roll`, `FOV`, per-segment duration) and play them back along a smooth Catmull-Rom cubic spline with `Linear` / `Smoothstep` / `Ease In-Out` easing, `0.25x–4.0x` playback speed, seamless looping, automatic HUD/minimap hiding during playback, and 3 persistent saved track slots.
+- **Menu & Launcher UI:** added `Drone & FreeCam`, `Entity Follow`, and `Cinematic Dolly Tracks` submenus in the in-game menu plus matching Drone & Dolly controls in the VIper Launcher setup page, with clean gameplay camera restoration on exit and unload. All existing Screenshots, Snapmatic, and Clean Frame features remain unchanged.
+
 ## v0.2.10
 
 - **Fixed: double presses in mod menus.** With several mods installed, one tap of an arrow key,

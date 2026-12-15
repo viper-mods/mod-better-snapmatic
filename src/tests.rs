@@ -480,3 +480,214 @@ fn flat_captures_count_as_blank() {
     assert!(!uniform(&real));
     assert!(uniform(&[]));
 }
+
+#[test]
+fn drone_inertia_damping_roll_and_fov_are_stable() {
+    use crate::cinematic::{
+        CinematicSettings, DroneRig, FlightInput, FlightMode, MAX_FOV, MAX_ROLL_RAD, MIN_FOV,
+    };
+    use viper::{Rotation, Vec3};
+
+    let mut cfg = CinematicSettings::default();
+    cfg.flight_mode = FlightMode::Drone;
+    cfg.speed_mult = 1.0;
+    cfg.accel = 8.0;
+    cfg.linear_damping = 4.5;
+    cfg.angular_damping = 7.5;
+
+    let mut rig = DroneRig::default();
+    let thrust = FlightInput {
+        forward: 1.0,
+        right: 0.25,
+        up: 0.5,
+        yaw: 0.5,
+        pitch: 0.2,
+        roll: 1.0,
+        zoom: -1.0,
+        turbo: false,
+        crawl: false,
+    };
+    // Accelerate smoothly over 1 second (60 ticks)
+    for _ in 0..60 {
+        rig.step(&thrust, &cfg, 1.0 / 60.0);
+    }
+    let peak_speed = rig.velocity.length();
+    assert!(peak_speed > 8.0 && peak_speed <= 14.5, "peak speed={peak_speed}");
+    assert!(rig.rotation.roll > 0.3 && rig.rotation.roll <= MAX_ROLL_RAD);
+    assert!(rig.fov < 45.0 && rig.fov >= MIN_FOV);
+
+    // Release input -> momentum glides smoothly and damps back to rest with zero blowup
+    let zero = FlightInput::default();
+    let pos_at_release = rig.position;
+    rig.step(&zero, &cfg, 1.0 / 60.0);
+    assert!(rig.position.distance(pos_at_release) > 0.05, "drone must glide with momentum");
+    for _ in 0..180 {
+        rig.step(&zero, &cfg, 1.0 / 60.0);
+    }
+    assert!(rig.velocity.length() < 0.05, "drone should damp cleanly to rest");
+
+    // Turbo & Crawl modifiers + Direct mode instantaneous response
+    cfg.flight_mode = FlightMode::Direct;
+    let mut direct = DroneRig::default();
+    let turbo_in = FlightInput {
+        forward: 1.0,
+        turbo: true,
+        zoom: 10.0,
+        ..Default::default()
+    };
+    direct.step(&turbo_in, &cfg, 0.1);
+    assert!(direct.velocity.length() > 35.0, "turbo speed expected ~42 m/s");
+    assert!(direct.fov <= MAX_FOV);
+
+    // Extreme roll clamping stays within ±90°
+    let mut r_clamp = DroneRig::default();
+    r_clamp.rotation = Rotation { pitch: 0.0, roll: MAX_ROLL_RAD, yaw: 0.0 };
+    r_clamp.step(&FlightInput { roll: 1.0, ..Default::default() }, &cfg, 0.1);
+    assert!((r_clamp.rotation.roll - MAX_ROLL_RAD).abs() < 1e-4);
+    assert!(r_clamp.position.is_finite() && Vec3::new(0.0, 0.0, 0.0).is_finite());
+}
+
+#[test]
+fn catmull_rom_spline_dolly_interpolates_pos_roll_fov_and_yaw_seam() {
+    use crate::cinematic::{DollyEasing, DollyTrack, Keyframe, MAX_KEYFRAMES};
+    use viper::{Rotation, Vec3};
+
+    let mut track = DollyTrack::new("Vice Beach Flyover");
+    // Cross the ±pi yaw seam cleanly (3.0 rad -> -3.0 rad should travel ~0.283 rad, NOT 6.0 rad!)
+    assert!(track.push(Keyframe {
+        position: Vec3::new(0.0, 0.0, 10.0),
+        rotation: Rotation { pitch: -0.1, roll: -0.2, yaw: 3.0 },
+        fov: 60.0,
+        duration_secs: 2.0,
+    }));
+    assert!(track.push(Keyframe {
+        position: Vec3::new(20.0, 10.0, 15.0),
+        rotation: Rotation { pitch: 0.0, roll: 0.2, yaw: -3.0 },
+        fov: 40.0,
+        duration_secs: 2.0,
+    }));
+    assert!(track.push(Keyframe {
+        position: Vec3::new(40.0, 0.0, 20.0),
+        rotation: Rotation { pitch: 0.1, roll: 0.0, yaw: -2.6 },
+        fov: 50.0,
+        duration_secs: 2.0,
+    }));
+
+    assert!((track.total_duration(false) - 4.0).abs() < 1e-4);
+    assert!((track.total_duration(true) - 6.0).abs() < 1e-4);
+
+    // Midpoint of segment 0 (t=1.0s): position smoothly mid-way, roll ~0, FOV ~50, yaw near ±pi!
+    let (mid, done) = track.evaluate(1.0, DollyEasing::Smoothstep, false).unwrap();
+    assert!(!done);
+    assert!(mid.position.x > 8.0 && mid.position.x < 12.0, "mid.x={}", mid.position.x);
+    assert!(mid.rotation.roll.abs() < 0.05, "mid.roll={}", mid.rotation.roll);
+    assert!(mid.fov > 46.0 && mid.fov < 54.0, "mid.fov={}", mid.fov);
+    assert!(
+        mid.rotation.yaw.abs() > 2.9,
+        "yaw must cross shortest arc over ±pi seam, got {}",
+        mid.rotation.yaw
+    );
+
+    // End of non-looped track hits final keyframe & signals finished=true
+    let (end, done_end) = track.evaluate(4.5, DollyEasing::EaseInOut, false).unwrap();
+    assert!(done_end);
+    assert!((end.position.x - 40.0).abs() < 1e-3);
+    assert!((end.fov - 50.0).abs() < 1e-3);
+
+    // Looped track never finishes and wraps cleanly past total_duration
+    let (wrapped, done_loop) = track.evaluate(7.0, DollyEasing::Linear, true).unwrap();
+    assert!(!done_loop);
+    assert!(wrapped.position.is_finite());
+
+    // Cap at MAX_KEYFRAMES (12)
+    while track.keyframes.len() < MAX_KEYFRAMES {
+        assert!(track.push(track.keyframes[0]));
+    }
+    assert!(!track.push(track.keyframes[0]));
+}
+
+#[test]
+fn entity_follow_tracks_moving_target_with_orbit_offset_and_velocity_lead() {
+    use crate::cinematic::{step_entity_follow, DroneRig, FollowConfig, FollowStyle};
+    use viper::{Rotation, Vec3};
+
+    let mut rig = DroneRig::default();
+    rig.rotation = Rotation { pitch: 0.0, roll: 0.15, yaw: 0.0 };
+    let fcfg = FollowConfig {
+        style: FollowStyle::OrbitLookAt,
+        orbit_distance: 8.0,
+        orbit_height: 2.5,
+        orbit_side: 2.0,
+        look_lead: 3.0,
+        smooth_rate: 8.0,
+    };
+
+    // Moving car heading north (+Y at heading=0) at 20 m/s
+    let mut car_pos = Vec3::new(100.0, 200.0, 10.0);
+    let car_vel = Vec3::new(0.0, 20.0, 0.0);
+    for _ in 0..90 {
+        car_pos.y += car_vel.y * (1.0 / 60.0);
+        step_entity_follow(&mut rig, car_pos, 0.0, car_vel, &fcfg, 1.0 / 60.0);
+    }
+
+    // Camera should sit behind & slightly right & above the moving car, keeping Dutch roll intact!
+    assert!(rig.position.z > car_pos.z + 1.5, "cam should be above car");
+    assert!(rig.position.y < car_pos.y - 4.0, "cam should trail behind car");
+    assert!(rig.position.x > car_pos.x + 1.0, "cam should hold side offset");
+    assert!((rig.rotation.roll - 0.15).abs() < 1e-4, "Dutch roll preserved during follow");
+}
+
+#[test]
+fn dolly_track_and_cinematic_settings_roundtrip() {
+    use crate::cinematic::{
+        handheld_shake_offset, DollyEasing, DollyTrack, FlightMode, Keyframe, ShakePreset,
+    };
+    use viper::{Rotation, Vec3};
+
+    let mut track = DollyTrack::new("Track 1");
+    track.push(Keyframe {
+        position: Vec3::new(123.45, -678.9, 14.25),
+        rotation: Rotation { pitch: -0.15, roll: 0.25, yaw: 1.57 },
+        fov: 42.5,
+        duration_secs: 4.5,
+    });
+    track.push(Keyframe {
+        position: Vec3::new(160.0, -640.0, 22.0),
+        rotation: Rotation { pitch: 0.05, roll: -0.1, yaw: 2.1 },
+        fov: 65.0,
+        duration_secs: 3.0,
+    });
+    let raw = track.serialize();
+    let parsed = DollyTrack::deserialize(&raw).expect("track must deserialize");
+    assert_eq!(parsed.name, "Track 1");
+    assert_eq!(parsed.keyframes.len(), 2);
+    assert!((parsed.keyframes[0].position.x - 123.45).abs() < 0.01);
+    assert!((parsed.keyframes[0].rotation.roll - 0.25).abs() < 0.001);
+    assert!((parsed.keyframes[1].fov - 65.0).abs() < 0.1);
+
+    // Handheld shake bounds
+    let (sp0, sr0) = handheld_shake_offset(ShakePreset::Off, 5.0);
+    assert_eq!(sp0.length(), 0.0);
+    assert_eq!(sr0.pitch, 0.0);
+    let (sp_act, sr_act) = handheld_shake_offset(ShakePreset::Action, 3.25);
+    assert!(sp_act.length() > 0.0 && sp_act.length() < 0.5);
+    assert!(sr_act.roll.abs() < 0.1);
+
+    // Settings write/read roundtrip preserves all new cinematic fields cleanly
+    let mut s = Settings::default();
+    s.cinematic.flight_mode = FlightMode::Direct;
+    s.cinematic.speed_mult = 2.5;
+    s.cinematic.shake = ShakePreset::Documentary;
+    s.cinematic.dolly_easing = DollyEasing::EaseInOut;
+    s.cinematic.dolly_loop = true;
+    s.cinematic.dolly_hide_hud = false;
+    let mut cfg = Config::default();
+    s.write_into(&mut cfg);
+    let back = Settings::from_config(&cfg);
+    assert_eq!(back.cinematic.flight_mode, FlightMode::Direct);
+    assert!((back.cinematic.speed_mult - 2.5).abs() < 0.01);
+    assert_eq!(back.cinematic.shake, ShakePreset::Documentary);
+    assert_eq!(back.cinematic.dolly_easing, DollyEasing::EaseInOut);
+    assert!(back.cinematic.dolly_loop);
+    assert!(!back.cinematic.dolly_hide_hud);
+}

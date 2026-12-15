@@ -31,6 +31,8 @@ use alloc::vec::Vec;
 use viper_rt::config::{self, Config};
 use viper_rt::keys::{parse_bindings, Chord};
 
+use crate::cinematic::{CinematicSettings, DollyEasing, FlightMode, ShakePreset};
+
 /// This mod's config file, relative to the game folder.
 pub const TOML_REL: &str = "mods\\viper_better_snapmatic.toml";
 /// This mod's DLL, relative to the game folder.
@@ -175,7 +177,7 @@ impl FrameMode {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub snapmatic: bool,
     pub screenshots: bool,
@@ -186,6 +188,7 @@ pub struct Settings {
     pub shutter_sound: bool,
     pub toast_notifications: bool,
     pub frame_mode: FrameMode,
+    pub cinematic: CinematicSettings,
 }
 
 impl Default for Settings {
@@ -200,6 +203,7 @@ impl Default for Settings {
             shutter_sound: true,
             toast_notifications: true,
             frame_mode: FrameMode::Both,
+            cinematic: CinematicSettings::default(),
         }
     }
 }
@@ -260,6 +264,30 @@ impl Settings {
             s.prefix = sanitize_prefix(prefix);
         }
         s.frame_mode = FrameMode::from_flags(flag("disable_dof", true), flag("disable_vignette", true));
+        let num = |key: &str, dflt: f32, lo: f32, hi: f32| -> f32 {
+            get(key)
+                .and_then(|v| v.trim().parse::<f32>().ok())
+                .filter(|v| v.is_finite())
+                .map(|v| v.clamp(lo, hi))
+                .unwrap_or(dflt)
+        };
+        if let Some(m) = get("freecam_mode") {
+            s.cinematic.flight_mode = FlightMode::parse(m);
+        }
+        s.cinematic.speed_mult = num("drone_speed", s.cinematic.speed_mult, 0.25, 4.0);
+        s.cinematic.accel = num("drone_accel", s.cinematic.accel, 1.0, 20.0);
+        s.cinematic.linear_damping = num("drone_linear_damping", s.cinematic.linear_damping, 0.5, 12.0);
+        s.cinematic.angular_damping = num("drone_angular_damping", s.cinematic.angular_damping, 1.0, 16.0);
+        if let Some(sh) = get("camera_shake") {
+            s.cinematic.shake = ShakePreset::parse(sh);
+        }
+        if let Some(ea) = get("dolly_easing") {
+            s.cinematic.dolly_easing = DollyEasing::parse(ea);
+        }
+        s.cinematic.dolly_speed = num("dolly_speed", s.cinematic.dolly_speed, 0.25, 4.0);
+        s.cinematic.dolly_loop = flag("dolly_loop", s.cinematic.dolly_loop);
+        s.cinematic.dolly_hide_hud = flag("dolly_hide_hud", s.cinematic.dolly_hide_hud);
+        s.cinematic.default_segment_secs = num("dolly_segment_secs", s.cinematic.default_segment_secs, 0.5, 30.0);
         s
     }
 
@@ -280,6 +308,18 @@ impl Settings {
         cfg.set("mod.toast_notifications", bool_str(self.toast_notifications));
         cfg.set("mod.disable_dof", bool_str(no_dof));
         cfg.set("mod.disable_vignette", bool_str(no_vignette));
+        let c = &self.cinematic;
+        cfg.set("mod.freecam_mode", c.flight_mode.as_str());
+        cfg.set("mod.drone_speed", &format!("{:.2}", c.speed_mult));
+        cfg.set("mod.drone_accel", &format!("{:.1}", c.accel));
+        cfg.set("mod.drone_linear_damping", &format!("{:.1}", c.linear_damping));
+        cfg.set("mod.drone_angular_damping", &format!("{:.1}", c.angular_damping));
+        cfg.set("mod.camera_shake", c.shake.as_str());
+        cfg.set("mod.dolly_easing", c.dolly_easing.as_str());
+        cfg.set("mod.dolly_speed", &format!("{:.2}", c.dolly_speed));
+        cfg.set("mod.dolly_loop", bool_str(c.dolly_loop));
+        cfg.set("mod.dolly_hide_hud", bool_str(c.dolly_hide_hud));
+        cfg.set("mod.dolly_segment_secs", &format!("{:.1}", c.default_segment_secs));
     }
 }
 

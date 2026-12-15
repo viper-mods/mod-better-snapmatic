@@ -16,6 +16,7 @@
 
 extern crate alloc;
 
+mod cinematic;
 mod clean_frame;
 mod encode;
 mod feed;
@@ -34,6 +35,7 @@ use viper::audio;
 use viper::{Chord, Flow, Game, Key, Mod};
 use viper_rt::config::Config;
 
+use cinematic::CinematicState;
 use clean_frame::CleanFrame;
 use settings::{FrameMode, Settings, HOTKEYS};
 use snapmatic::SnapmaticState;
@@ -50,6 +52,8 @@ const SOUND_NO: u32 = 0x9437_2832;
 
 /// How often Snapmatic captures Reel frames and delivers contact reactions.
 const TICK_INTERVAL_MS: u64 = 200;
+/// Camera tick cadence for smooth 60 Hz Drone FreeCam, Entity Follow, and Spline Dolly playback.
+const CAMERA_TICK_MS: u64 = 16;
 
 pub(crate) fn play_sound(g: &Game<'_>, ok: bool) {
     let _ = audio::play_frontend(g, MENU_SOUNDS, if ok { SOUND_OK } else { SOUND_NO });
@@ -85,6 +89,8 @@ pub(crate) struct App {
     pub snap: SnapmaticState,
     pub shots: screenshot::Session,
     pub frame: CleanFrame,
+    pub cinematic: CinematicState,
+    pub menu_open: bool,
     /// The old Screenshot Mod / No DoF & Vignette DLL is still installed: that part stays idle
     /// here so one key press doesn't save two screenshots or fight over the modifier.
     pub legacy_shot: bool,
@@ -159,7 +165,9 @@ where
 
 fn register(m: &mut Mod) {
     m.author("VIper Community");
-    m.description("Screenshots, Snapmatic photos and Reels, and a clean frame without depth of field or vignette.");
+    m.description(
+        "Screenshots, Snapmatic photos and Reels, Clean Frame, Drone-physics FreeCam, Entity Follow, and Keyframed Cinematic Dolly tracks.",
+    );
 
     let initial = Settings::from_lookup(|k| m.setting(k));
     let app: Shared = Rc::new(RefCell::new(App {
@@ -168,6 +176,8 @@ fn register(m: &mut Mod) {
         snap: SnapmaticState::default(),
         shots: screenshot::Session::default(),
         frame: CleanFrame::default(),
+        cinematic: CinematicState::default(),
+        menu_open: false,
         legacy_shot: false,
         legacy_frame: false,
     }));
@@ -229,6 +239,25 @@ fn register(m: &mut Mod) {
     });
 
     let a = app.clone();
+    m.unbound_action("toggle_freecam", move |g| {
+        let mut st = a.borrow_mut();
+        if st.cinematic.active {
+            st.cinematic.exit_freecam(g, 250);
+            let _ = g.notify("Drone FreeCam off");
+        } else {
+            match st.cinematic.enter_freecam(g) {
+                Ok(()) => {
+                    let _ = g.notify("Drone FreeCam active (WASD fly, Arrows look, Q/E roll, Z/C zoom, K drop keyframe, P play dolly)");
+                }
+                Err(e) => {
+                    let _ = g.notify(&alloc::format!("Drone FreeCam: {e}"));
+                }
+            }
+        }
+        Ok(())
+    });
+
+    let a = app.clone();
     m.on_start(move |g| {
         {
             let mut st = a.borrow_mut();
@@ -241,6 +270,7 @@ fn register(m: &mut Mod) {
             st.snap.game_dir = platform::resolve_game_dir();
             st.snap.load_store(g);
             st.snap.load_feed_from_disk();
+            st.cinematic.load_tracks(g);
             if st.snap.save_gallery_html {
                 st.snap.persist_feed_and_gallery();
             }
@@ -272,12 +302,25 @@ fn register(m: &mut Mod) {
             }
             Ok(Flow::Continue)
         });
+
+        let c = a.clone();
+        g.every(CAMERA_TICK_MS, move |g| {
+            let mut st = c.borrow_mut();
+            if st.cinematic.active {
+                let cfg = st.settings.cinematic.clone();
+                let menu_open = st.menu_open;
+                st.cinematic.tick(g, &cfg, menu_open);
+            }
+            Ok(Flow::Continue)
+        });
+
         Ok(())
     });
 
     let a = app;
     m.on_unload(move |g| {
         let mut st = a.borrow_mut();
+        st.cinematic.exit_freecam(g, 0);
         st.snap.shutdown(g);
         st.frame.unload(g);
         viper::log!("photo-screenshot v{MOD_VERSION}: unloaded");

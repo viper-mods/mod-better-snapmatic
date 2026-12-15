@@ -308,6 +308,81 @@
       </div>
     </div>
 
+    <div class="card" id="droneCard">
+      <div class="section-title">Drone FreeCam &amp; Cinematic Dolly</div>
+      <div class="grid">
+        <div class="field">
+          <label for="freecam_mode">Flight Mode</label>
+          <select id="freecam_mode">
+            <option value="drone">Drone (smooth momentum &amp; inertia)</option>
+            <option value="direct">Direct (instant classic FreeCam)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="camera_shake">Handheld Shake</label>
+          <select id="camera_shake">
+            <option value="off">Off</option>
+            <option value="subtle">Subtle</option>
+            <option value="documentary">Documentary</option>
+            <option value="action">Action</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="drone_speed">Flight Speed (<span id="drone_speed_val" class="mono">1.00x</span>)</label>
+          <input id="drone_speed" type="range" min="0.25" max="4.0" step="0.25" value="1.0" style="accent-color: var(--pink); cursor: pointer;" />
+        </div>
+        <div class="field">
+          <label for="drone_accel">Acceleration (<span id="drone_accel_val" class="mono">8.0</span>)</label>
+          <input id="drone_accel" type="range" min="1.0" max="20.0" step="1.0" value="8.0" style="accent-color: var(--pink); cursor: pointer;" />
+        </div>
+        <div class="field">
+          <label for="drone_linear_damping">Linear Damping (<span id="drone_linear_damping_val" class="mono">4.5</span>)</label>
+          <input id="drone_linear_damping" type="range" min="0.5" max="12.0" step="0.5" value="4.5" style="accent-color: var(--pink); cursor: pointer;" />
+        </div>
+        <div class="field">
+          <label for="drone_angular_damping">Angular Damping (<span id="drone_angular_damping_val" class="mono">7.5</span>)</label>
+          <input id="drone_angular_damping" type="range" min="1.0" max="16.0" step="0.5" value="7.5" style="accent-color: var(--pink); cursor: pointer;" />
+        </div>
+        <div class="field">
+          <label for="dolly_easing">Dolly Spline Easing</label>
+          <select id="dolly_easing">
+            <option value="linear">Linear</option>
+            <option value="smoothstep">Smoothstep</option>
+            <option value="ease_in_out">Ease In-Out</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="dolly_speed">Dolly Playback Speed (<span id="dolly_speed_val" class="mono">1.00x</span>)</label>
+          <input id="dolly_speed" type="range" min="0.25" max="4.0" step="0.25" value="1.0" style="accent-color: var(--pink); cursor: pointer;" />
+        </div>
+        <div class="field full">
+          <label for="dolly_segment_secs">Default Keyframe Segment Duration (<span id="dolly_segment_secs_val" class="mono">3.0s</span>)</label>
+          <input id="dolly_segment_secs" type="range" min="0.5" max="15.0" step="0.5" value="3.0" style="accent-color: var(--pink); cursor: pointer;" />
+        </div>
+      </div>
+      <div class="toggle-row" style="margin-top: 12px;">
+        <div class="toggle-copy">
+          <strong>Loop Dolly Playback</strong>
+          <span>Seamlessly wrap from the last keyframe back to the first</span>
+        </div>
+        <label class="switch">
+          <input id="dolly_loop" type="checkbox" />
+          <span class="track"><span class="thumb"></span></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>Auto-Hide HUD During Dolly Playback</strong>
+          <span>Hides game HUD/minimap during playback and restores it automatically on stop</span>
+        </div>
+        <label class="switch">
+          <input id="dolly_hide_hud" type="checkbox" checked />
+          <span class="track"><span class="thumb"></span></span>
+        </label>
+      </div>
+      <div class="hint" style="margin-top: 8px;">In-flight controls: WASD move, Space/Ctrl up/down, Arrows look, Q/E roll (Backspace resets), Z/C FOV zoom, Shift turbo, Alt crawl, K drop keyframe, P play/stop dolly. Entity Follow and 3 saved dolly track slots are in the in-game menu.</div>
+    </div>
+
     <details>
       <summary>Hotkeys (also in the Key Bindings tab)</summary>
       <div class="grid">
@@ -330,6 +405,10 @@
         <div class="field">
           <label for="menu">In-Game Menu</label>
           <input id="menu" type="text" class="mono" placeholder="Auto-assigned by the launcher" />
+        </div>
+        <div class="field">
+          <label for="toggle_freecam">Toggle Drone FreeCam</label>
+          <input id="toggle_freecam" type="text" class="mono" placeholder="Unbound (optional)" />
         </div>
       </div>
       <div class="hint" style="margin-top: 8px;">Examples: Pause, X, Numpad7, Insert, none. F1 is reserved by the emulator.</div>
@@ -355,6 +434,17 @@
     shutter_sound: true,
     toast_notifications: true,
     frame_mode: "both",
+    freecam_mode: "drone",
+    camera_shake: "off",
+    drone_speed: 1.0,
+    drone_accel: 8.0,
+    drone_linear_damping: 4.5,
+    drone_angular_damping: 7.5,
+    dolly_easing: "smoothstep",
+    dolly_speed: 1.0,
+    dolly_segment_secs: 3.0,
+    dolly_loop: false,
+    dolly_hide_hud: true,
   };
   const KEYS = { take_screenshot: "Pause", snap_photo: "X", record_reel: "NumpadMultiply", clean_frame: "NumpadDecimal" };
   // Input id for each hotkey (the Clean frame switch already uses the id "clean_frame").
@@ -385,6 +475,20 @@
     $("frameCard").classList.toggle("part-off", !$("clean_frame").checked);
   }
 
+  function updateDroneReadouts() {
+    $("drone_speed_val").textContent = Number($("drone_speed").value).toFixed(2) + "x";
+    $("drone_accel_val").textContent = Number($("drone_accel").value).toFixed(1);
+    $("drone_linear_damping_val").textContent = Number($("drone_linear_damping").value).toFixed(1);
+    $("drone_angular_damping_val").textContent = Number($("drone_angular_damping").value).toFixed(1);
+    $("dolly_speed_val").textContent = Number($("dolly_speed").value).toFixed(2) + "x";
+    $("dolly_segment_secs_val").textContent = Number($("dolly_segment_secs").value).toFixed(1) + "s";
+  }
+
+  function parseNum(v, fallback, lo, hi) {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : fallback;
+  }
+
   function parseBool(v, fallback) {
     if (v === undefined || v === null) return fallback;
     if (typeof v === "boolean") return v;
@@ -407,17 +511,30 @@
     const keys = other.keys || {};
     const mod = { ...(other.settings || {}), ...(other.mod || {}) };
 
-    for (const k of ["screenshots", "snapmatic", "clean_frame", "shutter_sound", "toast_notifications"]) {
+    for (const k of ["screenshots", "snapmatic", "clean_frame", "shutter_sound", "toast_notifications", "dolly_loop", "dolly_hide_hud"]) {
       $(k).checked = parseBool(mod[k], DEFAULTS[k]);
     }
     $("output_dir").value = mod.output_dir || DEFAULTS.output_dir;
     $("format").value = String(mod.format || DEFAULTS.format).toLowerCase() === "bmp" ? "bmp" : "png";
     $("prefix").value = mod.prefix || DEFAULTS.prefix;
     $("frame_mode").value = frameModeOf(mod);
+    $("freecam_mode").value = String(mod.freecam_mode || DEFAULTS.freecam_mode).toLowerCase() === "direct" ? "direct" : "drone";
+    const sh = String(mod.camera_shake || DEFAULTS.camera_shake).toLowerCase();
+    $("camera_shake").value = ["off", "subtle", "documentary", "action"].includes(sh) ? sh : "off";
+    const ea = String(mod.dolly_easing || DEFAULTS.dolly_easing).toLowerCase();
+    $("dolly_easing").value = ["linear", "smoothstep", "ease_in_out"].includes(ea) ? ea : "smoothstep";
+    $("drone_speed").value = String(parseNum(mod.drone_speed, DEFAULTS.drone_speed, 0.25, 4.0));
+    $("drone_accel").value = String(parseNum(mod.drone_accel, DEFAULTS.drone_accel, 1.0, 20.0));
+    $("drone_linear_damping").value = String(parseNum(mod.drone_linear_damping, DEFAULTS.drone_linear_damping, 0.5, 12.0));
+    $("drone_angular_damping").value = String(parseNum(mod.drone_angular_damping, DEFAULTS.drone_angular_damping, 1.0, 16.0));
+    $("dolly_speed").value = String(parseNum(mod.dolly_speed, DEFAULTS.dolly_speed, 0.25, 4.0));
+    $("dolly_segment_secs").value = String(parseNum(mod.dolly_segment_secs, DEFAULTS.dolly_segment_secs, 0.5, 15.0));
     for (const [action, input] of Object.entries(KEY_INPUT)) $(input).value = keys[action] || KEYS[action];
     $("menu").value = keys.menu || "";
+    $("toggle_freecam").value = keys.toggle_freecam || "";
     updatePreview();
     updateParts();
+    updateDroneReadouts();
   }
 
   function collectConfig() {
@@ -428,14 +545,26 @@
     const menuKey = $("menu").value.trim();
     if (menuKey) keys.menu = menuKey;
     else delete keys.menu;
+    const fcKey = $("toggle_freecam").value.trim();
+    if (fcKey) keys.toggle_freecam = fcKey;
+    else delete keys.toggle_freecam;
 
-    for (const k of ["screenshots", "snapmatic", "clean_frame", "shutter_sound", "toast_notifications"]) mod[k] = $(k).checked;
+    for (const k of ["screenshots", "snapmatic", "clean_frame", "shutter_sound", "toast_notifications", "dolly_loop", "dolly_hide_hud"]) mod[k] = $(k).checked;
     mod.output_dir = $("output_dir").value.trim() || DEFAULTS.output_dir;
     mod.format = $("format").value === "bmp" ? "bmp" : "png";
     mod.prefix = sanitizePrefix($("prefix").value);
     const fm = $("frame_mode").value;
     mod.disable_dof = fm !== "vignette";
     mod.disable_vignette = fm !== "dof";
+    mod.freecam_mode = $("freecam_mode").value;
+    mod.camera_shake = $("camera_shake").value;
+    mod.dolly_easing = $("dolly_easing").value;
+    mod.drone_speed = parseNum($("drone_speed").value, DEFAULTS.drone_speed, 0.25, 4.0);
+    mod.drone_accel = parseNum($("drone_accel").value, DEFAULTS.drone_accel, 1.0, 20.0);
+    mod.drone_linear_damping = parseNum($("drone_linear_damping").value, DEFAULTS.drone_linear_damping, 0.5, 12.0);
+    mod.drone_angular_damping = parseNum($("drone_angular_damping").value, DEFAULTS.drone_angular_damping, 1.0, 16.0);
+    mod.dolly_speed = parseNum($("dolly_speed").value, DEFAULTS.dolly_speed, 0.25, 4.0);
+    mod.dolly_segment_secs = parseNum($("dolly_segment_secs").value, DEFAULTS.dolly_segment_secs, 0.5, 15.0);
 
     return { ...other, keys, mod };
   }
@@ -452,6 +581,9 @@
   $("format").addEventListener("change", updatePreview);
   $("prefix").addEventListener("input", updatePreview);
   for (const k of ["screenshots", "snapmatic", "clean_frame"]) $(k).addEventListener("change", updateParts);
+  for (const k of ["drone_speed", "drone_accel", "drone_linear_damping", "drone_angular_damping", "dolly_speed", "dolly_segment_secs"]) {
+    $(k).addEventListener("input", updateDroneReadouts);
+  }
 
   $("saveBtn").addEventListener("click", () => {
     const cfg = collectConfig();
